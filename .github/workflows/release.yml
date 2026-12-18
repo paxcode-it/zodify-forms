@@ -104,6 +104,17 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
+      # The release does not wait for the CI workflow, so the same checks run
+      # here: nothing is packed or published unless they pass.
+      - name: Lint and format
+        run: bunx biome ci
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
       - name: Build packages
         run: bun run build
 
