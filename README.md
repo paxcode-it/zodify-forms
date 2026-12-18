@@ -1,36 +1,33 @@
-# ZodifyForms :zap:
+<p align="center">
+    <img src="zodify-forms.svg" alt="Logo" height="300" />
+</p>
 
-**ZodifyForms** is a dynamic React form generator that seamlessly integrates with Zod schemas to create robust, type-safe forms using React Hook Form. Designed for simplicity and efficiency, this library automates the form creation process, transforming Zod schemas into fully functional React forms with minimal effort.
+# zodify-forms
 
-<div align="center">
+Type-safe form tooling built on [Zod](https://zod.dev) schemas.
 
-## :film_projector: Demo
+## Packages
 
-Watch how ZodifyForms works:
+| Package                                     | Status                                                                                                | Description                                             |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| [`zod-to-fields`](./packages/zod-to-fields) | [![npm](https://img.shields.io/npm/v/zod-to-fields.svg)](https://www.npmjs.com/package/zod-to-fields) | Turns a Zod schema into an array of form field configs. |
+| [`zodify-forms`](./packages/zodify-forms)   | Work in progress, not published                                                                       | React form generator on top of `zod-to-fields`.         |
 
-<video src="https://github.com/wojtekKrol/zodify-forms/assets/64773541/663ab6ac-c60a-4efc-9f9e-2c069315bbe8" width="400" controls></video>
+## Development
 
-</div>
+This is a [Bun](https://bun.sh) workspace orchestrated with [Turborepo](https://turbo.build/repo).
 
-## :star: Key Features
-
-- **Schema to Form Conversion**: :memo: Input your Zod schema, and **ZodifyForms** takes care of generating the corresponding React form.
-- **React Hook Form Integration**: :hooks: Leverages the power and flexibility of React Hook Form for managing form state, validation, and submission.
-- **Type Safety**: :lock: Ensures type safety throughout your form, thanks to Zod's schema validation.
-- **Customizable Styles**: :art: Comes with default styling but offers easy customization to align with your application's design language.
-- **Extensible Field Types**: :wrench: Supports various field types and is continually updated to include more, such as inputs, selects, checkboxes, and radio buttons.
-- **User-Defined Functions**: :user: Provides the flexibility to implement your own handleSubmit function and onSuccess/onError callbacks.
-
-## :package: Installation
-
-```bash
-npm install zodify-forms
+```sh
+bun install        # install dependencies and git hooks
+bun run test       # run all tests
+bun run typecheck  # typecheck all packages
+bun run build      # build all packages (also runs publint and attw)
+bun run check      # lint and check formatting with Biome
+bun run format     # fix lint and formatting issues
 ```
 
-## :rocket: Usage
+Releases are managed with [Changesets](https://changesets.dev). See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full workflow.
 
-Simply import ZodifyForms into your React project, pass your Zod schema, and let the library do the rest. Detailed documentation and usage examples are available in the repository.
+## License
 
-## :raising_hand: Contributions
-
-Contributions, suggestions, and feedback are welcome to make **ZodifyForms** more robust and versatile. Please refer to the contributing guidelines for more information.
+[MIT](./LICENSE)

@@ -1,0 +1,63 @@
+{
+  "name": "zod-to-fields",
+  "version": "0.1.38",
+  "description": "Turn your Zod schemas into configurable field arrays for easy integration with HTML, React, Vue, and more.",
+  "type": "module",
+  "author": "Wojciech Król <wojciechkrol97@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/paxcode-it/zodify-forms.git",
+    "directory": "packages/zod-to-fields"
+  },
+  "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "dynamic-fields",
+    "field-generator",
+    "fields",
+    "react",
+    "schema",
+    "type-safe",
+    "typescript",
+    "validation",
+    "zod"
+  ],
+  "peerDependencies": {
+    "@types/react": ">=18",
+    "zod": "^3.25.0 || ^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "zod": "^4.6.7"
+  }
+}
