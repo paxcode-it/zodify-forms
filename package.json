@@ -20,6 +20,7 @@
     "check": "biome check",
     "format": "biome check --write",
     "changeset": "changeset",
+    "version-packages": "changeset version && bun install --lockfile-only",
     "prepare": "lefthook install"
   },
   "engines": {
