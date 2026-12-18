@@ -68,7 +68,11 @@ const handleNativeZodEnum = <T extends EnumLike>(
 
   if (fieldOptions.tag === 'select') {
     // handle select
-    return { ...fieldOptions, options: fieldOptions.options ?? options }
+    return {
+      ...fieldOptions,
+      options: fieldOptions.options ?? options,
+      type: fieldOptions.type ?? 'select',
+    }
   } else {
     // handle radio
     return {

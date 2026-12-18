@@ -70,7 +70,11 @@ function isNestedObjectFieldOptions(
 
   const fieldsNested = (value as NestedObjectFieldOptions)[keyOfElem]
 
-  const hasFieldsNested = isMainObjectHaveOneKey && 'fields' in fieldsNested
+  const hasFieldsNested =
+    isMainObjectHaveOneKey &&
+    typeof fieldsNested === 'object' &&
+    fieldsNested !== null &&
+    'fields' in fieldsNested
   const isObject = typeof value === 'object'
   const hasFields = hasFieldsNested || 'fields' in value
 

@@ -45,7 +45,7 @@ describe('isFormFieldsArray', () => {
     }
 
     // Act
-    const result = isFormFieldsArray(arr.someKy.fields)
+    const result = isFormFieldsArray(arr.someKy?.fields)
 
     // Assert
     expect(result).toBe(true)

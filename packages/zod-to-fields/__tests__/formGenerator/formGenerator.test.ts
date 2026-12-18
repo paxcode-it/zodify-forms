@@ -5,6 +5,7 @@ import type {
   InputNumberFieldOptions,
   InputStringFieldOptions,
 } from '@/types/FieldOptions'
+import type { FormFieldsArray } from '@/types/FormFieldsArray'
 import type { MappedFieldOptions } from '@/types/UtilityTypes'
 import { createOptions, generateFields } from '@/utils/formGenerator'
 
@@ -141,6 +142,7 @@ describe('formGenerator', () => {
           label: 'Colors',
           name: 'colors',
           tag: 'select',
+          type: 'select',
           options: [
             { value: 'red', label: 'Red' },
             { value: 'green', label: 'Green' },
@@ -176,7 +178,7 @@ describe('formGenerator', () => {
       const form = generateFields(schema, options)
 
       // Assert
-      const expectedForm = [
+      const expectedForm: FormFieldsArray = [
         {
           id: 'surname',
           label: 'Surname',
