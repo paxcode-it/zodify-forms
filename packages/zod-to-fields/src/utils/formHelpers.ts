@@ -1,6 +1,16 @@
 import { z } from 'zod'
 
-const setDefaultOptions = (fieldKey: string, fieldValue: z.ZodTypeAny) => {
+type DefaultFieldOptions = {
+  id: string
+  label: string
+  name: string
+  tag: 'select' | 'input'
+}
+
+const setDefaultOptions = (
+  fieldKey: string,
+  fieldValue: z.ZodTypeAny
+): DefaultFieldOptions => {
   const isEnum =
     fieldValue instanceof z.ZodEnum || fieldValue instanceof z.ZodNativeEnum
   const tag: 'select' | 'input' = isEnum ? 'select' : 'input'

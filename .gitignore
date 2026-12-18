@@ -1,6 +1,7 @@
 .idea
 
 coverage
-**/lib
+dist
 node_modules
-**/.turbo
+.turbo
+*.tsbuildinfo

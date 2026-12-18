@@ -2,8 +2,7 @@
   "name": "zod-to-fields",
   "version": "0.0.0-development",
   "description": "Turn your Zod schemas into configurable field arrays for easy integration with HTML, React, Vue, and more.",
-  "main": "lib/index.mjs",
-  "module": "lib/index.mjs",
+  "type": "module",
   "author": "Wojciech Król <wojciechkrol97@gmail.com>",
   "license": "MIT",
   "repository": {
@@ -13,28 +12,22 @@
   },
   "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com/",
-    "access": "public"
-  },
-  "imports": {
-    "@/*": "./src/*"
+    "access": "public",
+    "provenance": true
   },
   "exports": {
     ".": {
-      "import": {
-        "default": "./lib/index.mjs",
-        "types": "./lib/index.d.mts"
-      }
-    }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "sideEffects": false,
   "files": [
-    "lib",
-    "README.md",
-    "LICENSE"
+    "dist"
   ],
   "keywords": [
     "dynamic-fields",
@@ -48,16 +41,21 @@
     "zod"
   ],
   "peerDependencies": {
+    "@types/react": ">=18",
     "zod": "^3.0.0"
   },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
   "scripts": {
-    "build": "tsup",
-    "test": "bun test",
-    "deploy": "semantic-release -e semantic-release-monorepo"
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "devDependencies": {
-    "@types/react": "^18.3.3",
-    "react": "^18.2.0",
+    "@types/react": "^19.2.0",
     "zod": "^3.0.0"
   }
 }

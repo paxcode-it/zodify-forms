@@ -16,6 +16,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
     "check": "biome check",
     "format": "biome check --write",
     "prepare": "lefthook install"
@@ -24,19 +25,19 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
     "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@semantic-release/git": "^10.0.1",
     "@types/bun": "^1.4.5",
     "lefthook": "^2.3.3",
-    "rimraf": "5.0.1",
+    "publint": "^0.3.25",
     "semantic-release": "22.0.12",
     "semantic-release-monorepo": "^8.0.2",
-    "tsc-alias": "1.8.8",
-    "tsup": "8.1.0",
+    "tsdown": "^0.23.10",
     "turbo": "^2.11.17",
-    "typescript": "5.5.4"
+    "typescript": "^7.1.2"
   },
   "packageManager": "bun@1.4.5",
   "commitlint": {

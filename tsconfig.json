@@ -1,20 +1,19 @@
 {
   "compilerOptions": {
-    "esModuleInterop": true,
-    "skipLibCheck": true,
     "target": "es2022",
-    "allowJs": true,
-    "resolveJsonModule": true,
+    "lib": ["es2022", "dom"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "moduleDetection": "force",
-    "isolatedModules": true,
-    "verbatimModuleSyntax": false,
-    "module": "ESNext",
+    "types": ["bun"],
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
-    "moduleResolution": "node",
-    "sourceMap": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "isolatedDeclarations": true,
     "declaration": true,
-    "incremental": false
-  },
-  "lib": ["es2022", "dom"]
+    "noEmit": true,
+    "skipLibCheck": true
+  }
 }

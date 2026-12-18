@@ -85,9 +85,16 @@ function handleFieldValue<
  * @param initialSchema The initial Zod schema.
  * @returns An object containing methods for manipulating field options.
  */
+type OptionsBuilder<T extends z.ZodRawShape> = {
+  withFieldOptions: (
+    fieldOptions: MappedFieldOptions<z.ZodObject<T>>
+  ) => OptionsBuilder<T>
+  build: () => MappedFieldOptions<z.ZodObject<T>>
+}
+
 const createOptions = <T extends z.ZodRawShape>(
   initialSchema: z.ZodObject<T>
-) => {
+): OptionsBuilder<T> => {
   let options: MappedFieldOptions<typeof initialSchema> = {}
 
   /**
@@ -97,7 +104,7 @@ const createOptions = <T extends z.ZodRawShape>(
    */
   const withFieldOptions = (
     fieldOptions: MappedFieldOptions<typeof initialSchema>
-  ) => {
+  ): OptionsBuilder<T> => {
     options = { ...options, ...fieldOptions }
 
     return { withFieldOptions, build }
@@ -107,7 +114,7 @@ const createOptions = <T extends z.ZodRawShape>(
    * Builds the final options object.
    * @returns The built options object.
    */
-  const build = () => {
+  const build = (): MappedFieldOptions<typeof initialSchema> => {
     return options
   }
 
@@ -151,4 +158,5 @@ const generateFields = <T extends z.ZodRawShape, K extends z.AnyZodObject>(
   return finalResult
 }
 
+export type { OptionsBuilder }
 export { createOptions, generateFields, handleFieldValue }
