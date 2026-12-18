@@ -157,8 +157,8 @@ describe('formGenerator', () => {
       // Arrange
       const schema = z.object({
         surname: z.string(),
-        address: z.object(
-          {
+        address: z
+          .object({
             street: z.string(),
             city: z.string(),
             code: z.number(),
@@ -166,9 +166,8 @@ describe('formGenerator', () => {
               subStreet: z.string(),
             }),
             country: z.string(),
-          },
-          { description: 'Address' }
-        ),
+          })
+          .describe('Address'),
         name: z.string(),
       })
 

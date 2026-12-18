@@ -4,7 +4,6 @@ import * as z from 'zod'
 import {
   isZodBoolean,
   isZodEnum,
-  isZodNativeEnum,
   isZodNumber,
   isZodString,
 } from '@/utils/typeGuards/zodTypeGuards'
@@ -58,8 +57,8 @@ describe('Type guards for Zod types', () => {
     expect(result).toBe(true)
   })
 
-  // Test for isZodNativeEnum
-  it('should identify ZodNativeEnum', () => {
+  // In Zod 4 native enums are plain enums
+  it('should identify native enums as ZodEnum', () => {
     // Arrange
     enum Fruits {
       Apple,
@@ -68,7 +67,7 @@ describe('Type guards for Zod types', () => {
     const zodNativeEnum = z.nativeEnum(Fruits)
 
     // Act
-    const result = isZodNativeEnum(zodNativeEnum)
+    const result = isZodEnum(zodNativeEnum)
 
     // Assert
     expect(result).toBe(true)

@@ -1,4 +1,4 @@
-import type { EnumLike, z } from 'zod'
+import type * as z4 from 'zod/v4/core'
 
 import type {
   InputBooleanFieldOptions,
@@ -6,6 +6,7 @@ import type {
   InputNumberFieldOptions,
   InputStringFieldOptions,
 } from '@/types/FieldOptions'
+import { capitalize } from '@/utils/formHelpers'
 
 const handleZodString = (
   fieldOptions: InputStringFieldOptions
@@ -29,75 +30,39 @@ const handleZodBoolean = (
   return { ...fieldOptions, type: fieldOptions.type ?? 'checkbox' }
 }
 
-const handleZodEnum = <T extends [string, ...string[]]>(
-  fieldOptions: InputEnumFieldOptions,
-  fieldValue: z.ZodEnum<T>
-): InputEnumFieldOptions => {
-  const options = fieldValue._def.values.map(value => ({
-    label: value.charAt(0).toUpperCase() + value.slice(1),
-    value,
-  }))
-
-  if (fieldOptions.tag === 'select') {
-    // handle select
-    return {
-      ...fieldOptions,
-      options: fieldOptions.options ?? options,
-      type: fieldOptions.type ?? 'select',
-    }
-  } else {
-    // handle radio
-    return {
-      ...fieldOptions,
-      type: fieldOptions.type ?? 'checkbox',
-      options: fieldOptions.options ?? options,
-    }
-  }
-}
-
-const handleNativeZodEnum = <T extends EnumLike>(
-  fieldOptions: InputEnumFieldOptions,
-  fieldValue: z.ZodNativeEnum<T>
-): InputEnumFieldOptions => {
-  const options = Object.entries(fieldValue._def.values).map(
-    ([key, value]) => ({
-      label: key.charAt(0).toUpperCase() + key.slice(1),
-      value,
-    })
+/**
+ * Builds `{ label, value }` pairs from the entries of an enum schema.
+ * Numeric TypeScript enums also contain reverse mappings (`{ 0: 'apple' }`),
+ * which are not real members and are skipped.
+ */
+const enumEntriesToOptions = (
+  entries: z4.util.EnumLike
+): Array<{ label: string; value: string | number }> => {
+  const numericValues = new Set(
+    Object.values(entries).filter(value => typeof value === 'number')
   )
 
+  return Object.entries(entries)
+    .filter(([key]) => !numericValues.has(Number(key)))
+    .map(([key, value]) => ({ label: capitalize(key), value }))
+}
+
+/**
+ * Handles `z.enum([...])`, `z.enum({...})` and `z.nativeEnum(...)`, which are
+ * all the same schema type in Zod 4.
+ */
+const handleZodEnum = (
+  fieldOptions: InputEnumFieldOptions,
+  fieldValue: z4.$ZodEnum
+): InputEnumFieldOptions => {
+  const options =
+    fieldOptions.options ?? enumEntriesToOptions(fieldValue._zod.def.entries)
+
   if (fieldOptions.tag === 'select') {
-    // handle select
-    return {
-      ...fieldOptions,
-      options: fieldOptions.options ?? options,
-      type: fieldOptions.type ?? 'select',
-    }
-  } else {
-    // handle radio
-    return {
-      ...fieldOptions,
-      type: fieldOptions.type ?? 'checkbox',
-      options: fieldOptions.options ?? options,
-    }
+    return { ...fieldOptions, options, type: fieldOptions.type ?? 'select' }
   }
+
+  return { ...fieldOptions, options, type: fieldOptions.type ?? 'checkbox' }
 }
 
-// const handleZodArray = <T extends z.ZodTypeAny>(
-//   fieldOptions: InputArrayFieldOptions,
-//   fieldValue: z.ZodArray<T>
-// ): InputArrayFieldOptions => {
-//   return {
-//     ...fieldOptions,
-//     type: fieldOptions.type ?? 'text',
-//   }
-// }
-
-export {
-  handleNativeZodEnum,
-  handleZodBoolean,
-  handleZodEnum,
-  handleZodNumber,
-  handleZodString,
-  // handleZodArray,
-}
+export { handleZodBoolean, handleZodEnum, handleZodNumber, handleZodString }

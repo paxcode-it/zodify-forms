@@ -38,7 +38,7 @@
     "zod"
   ],
   "peerDependencies": {
-    "zod": "^3.0.0"
+    "zod": "^3.25.0 || ^4.0.0"
   },
   "scripts": {
     "build": "tsdown",
@@ -46,6 +46,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "zod": "^3.0.0"
+    "zod": "^4.6.7"
   }
 }

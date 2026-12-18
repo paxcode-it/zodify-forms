@@ -1,4 +1,6 @@
-import { type EnumLike, z } from 'zod'
+import type * as z4 from 'zod/v4/core'
+import { globalRegistry } from 'zod/v4/core'
+
 import type {
   InputBooleanFieldOptions,
   InputEnumFieldOptions,
@@ -7,14 +9,10 @@ import type {
 } from '@/types/FieldOptions'
 import type {
   FormFieldsArray,
-  GenericFieldOptions,
+  GenericSingleFieldOptions,
 } from '@/types/FormFieldsArray'
-import type {
-  FieldValueToOptions,
-  MappedFieldOptions,
-} from '@/types/UtilityTypes'
+import type { MappedFieldOptions } from '@/types/UtilityTypes'
 import {
-  handleNativeZodEnum,
   handleZodBoolean,
   handleZodEnum,
   handleZodNumber,
@@ -24,78 +22,60 @@ import { setDefaultOptions } from '@/utils/formHelpers'
 import {
   isZodBoolean,
   isZodEnum,
-  isZodNativeEnum,
   isZodNumber,
+  isZodObject,
   isZodString,
 } from '@/utils/typeGuards/zodTypeGuards'
 import { unwrapZodType } from '@/utils/zodHelpers'
 
 /**
- * Handles the conversion of Zod types to appropriate field options.
- * @param {z.ZodTypeAny} fieldValue - The Zod schema type.
- * @param {unknown} fieldOptions - Additional field options.
- * @param {string} fieldKey - Additional field options.
+ * Converts a single (non-object) Zod schema into the options of a form field.
+ * @param fieldKey - The key of the field, used for `id`, `name` and the default label.
+ * @param fieldValue - The Zod schema of the field. Wrappers such as `.optional()` are looked through.
+ * @param fieldOptions - Options that override the generated defaults.
  * @throws Will throw an error if the Zod type is unsupported.
- * @returns {GenericFieldOptions} - Returns the corresponding field element.
+ * @returns The options of the generated field.
  */
-
-function handleFieldValue<
-  T extends z.AnyZodObject,
-  K extends [string, ...string[]],
-  P extends EnumLike,
->(
+function handleFieldValue(
   fieldKey: string,
-  fieldValue: z.ZodTypeAny,
-  fieldOptions?: GenericFieldOptions | FieldValueToOptions<T>
-): GenericFieldOptions {
-  const defaultOptions = setDefaultOptions(fieldKey, fieldValue)
-  const options = { ...defaultOptions, ...fieldOptions }
-
-  const baseType = unwrapZodType(fieldValue)
+  fieldValue: z4.$ZodType,
+  fieldOptions?: Partial<GenericSingleFieldOptions>
+): GenericSingleFieldOptions {
+  const baseType: z4.$ZodType = unwrapZodType(fieldValue)
+  const options = { ...setDefaultOptions(fieldKey, baseType), ...fieldOptions }
 
   if (isZodString(baseType)) {
     return handleZodString(options as InputStringFieldOptions)
-  } else if (isZodNumber(baseType)) {
-    return handleZodNumber(options as InputNumberFieldOptions)
-  } else if (isZodBoolean(baseType)) {
-    return handleZodBoolean(options as InputBooleanFieldOptions)
-  } else if (isZodEnum(baseType)) {
-    return handleZodEnum(
-      options as InputEnumFieldOptions,
-      fieldValue as z.ZodEnum<K>
-    )
-  } else if (isZodNativeEnum(baseType)) {
-    return handleNativeZodEnum(
-      options as InputEnumFieldOptions,
-      fieldValue as z.ZodNativeEnum<P>
-    )
   }
-  // else if (isZodArray(baseType)) {
-  //   return handleZodArray(
-  //     options as InputArrayFieldOptions,
-  //     fieldValue as z.ZodArray<T>
-  //   )
-  // }
+  if (isZodNumber(baseType)) {
+    return handleZodNumber(options as InputNumberFieldOptions)
+  }
+  if (isZodBoolean(baseType)) {
+    return handleZodBoolean(options as InputBooleanFieldOptions)
+  }
+  if (isZodEnum(baseType)) {
+    return handleZodEnum(options as InputEnumFieldOptions, baseType)
+  }
 
-  throw new Error(`Unsupported Zod type`)
+  throw new Error(
+    `Unsupported Zod type "${baseType._zod.def.type}" for field "${fieldKey}"`
+  )
+}
+
+type OptionsBuilder<T extends z4.$ZodObject> = {
+  withFieldOptions: (fieldOptions: MappedFieldOptions<T>) => OptionsBuilder<T>
+  build: () => MappedFieldOptions<T>
 }
 
 /**
  * Creates and manages field options based on a Zod schema.
- * @param initialSchema The initial Zod schema.
+ * @param _schema The object schema the options belong to. Only used to infer the option types.
  * @returns An object containing methods for manipulating field options.
  */
-type OptionsBuilder<T extends z.ZodRawShape> = {
-  withFieldOptions: (
-    fieldOptions: MappedFieldOptions<z.ZodObject<T>>
-  ) => OptionsBuilder<T>
-  build: () => MappedFieldOptions<z.ZodObject<T>>
-}
-
-const createOptions = <T extends z.ZodRawShape>(
-  initialSchema: z.ZodObject<T>
+const createOptions = <T extends z4.$ZodObject>(
+  _schema: T
 ): OptionsBuilder<T> => {
-  let options: MappedFieldOptions<typeof initialSchema> = {}
+  let options: MappedFieldOptions<T> = {}
 
   /**
    * Merges the provided field options with existing options.
@@ -103,7 +83,7 @@ const createOptions = <T extends z.ZodRawShape>(
    * @returns An object containing methods for further manipulation or to build the options. Chainable.
    */
   const withFieldOptions = (
-    fieldOptions: MappedFieldOptions<typeof initialSchema>
+    fieldOptions: MappedFieldOptions<T>
   ): OptionsBuilder<T> => {
     options = { ...options, ...fieldOptions }
 
@@ -114,7 +94,7 @@ const createOptions = <T extends z.ZodRawShape>(
    * Builds the final options object.
    * @returns The built options object.
    */
-  const build = (): MappedFieldOptions<typeof initialSchema> => {
+  const build = (): MappedFieldOptions<T> => {
     return options
   }
 
@@ -123,36 +103,52 @@ const createOptions = <T extends z.ZodRawShape>(
 
 /**
  * Generates an array of form elements based on the given Zod schema and options.
- * @param {ZodObject<T>} schema - The Zod schema.
- * @param {MappedFieldOptions<K>} [options] - Additional field options.
- * @returns {FormFieldsArray} - Returns an array of form fields.
- * @template T, K
+ * @param schema - The Zod object schema.
+ * @param options - Additional field options, mirroring the shape of the schema.
+ * @returns An array of form fields. Nested objects become `{ [key]: { fields, description } }`.
  */
-const generateFields = <T extends z.ZodRawShape, K extends z.AnyZodObject>(
-  schema: z.ZodObject<T>,
-  options?: MappedFieldOptions<K>
+const generateFields = <T extends z4.$ZodObject>(
+  schema: T,
+  options?: MappedFieldOptions<T>
 ): FormFieldsArray => {
+  const baseSchema: z4.$ZodType = unwrapZodType(schema)
+
+  if (!isZodObject(baseSchema)) {
+    throw new Error('generateFields expects a Zod object schema')
+  }
+
+  const untypedOptions = options as Record<string, unknown> | undefined
   const finalResult: FormFieldsArray = []
-  for (const [fieldKey, fieldValue] of Object.entries(schema.shape)) {
-    if (fieldValue instanceof z.ZodObject) {
-      const description = fieldValue.description
 
-      const nestedSchema = fieldValue
-      const nestedOptions = options?.[fieldKey] as MappedFieldOptions<
-        typeof nestedSchema
-      >
+  for (const [fieldKey, fieldValue] of Object.entries(
+    baseSchema._zod.def.shape
+  )) {
+    const fieldOptions = untypedOptions?.[fieldKey]
+    const baseType: z4.$ZodType = unwrapZodType(fieldValue)
 
-      const generatedForm = generateFields(nestedSchema, nestedOptions)
+    if (isZodObject(baseType)) {
+      // `.describe()` / `.meta()` can sit on the object itself or on a wrapper around it
+      const description =
+        globalRegistry.get(fieldValue)?.description ??
+        globalRegistry.get(baseType)?.description
 
-      finalResult.push({ [fieldKey]: { fields: generatedForm, description } })
+      const fields = generateFields(
+        baseType,
+        fieldOptions as MappedFieldOptions<typeof baseType>
+      )
+
+      finalResult.push({ [fieldKey]: { fields, description } })
 
       continue
     }
 
-    const fieldOptions = options?.[fieldKey]
-    const element = handleFieldValue(fieldKey, fieldValue, fieldOptions)
-
-    finalResult.push(element)
+    finalResult.push(
+      handleFieldValue(
+        fieldKey,
+        fieldValue,
+        fieldOptions as Partial<GenericSingleFieldOptions>
+      )
+    )
   }
 
   return finalResult

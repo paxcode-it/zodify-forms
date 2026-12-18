@@ -1,5 +1,4 @@
-// biome-ignore-all lint/suspicious/noExplicitAny: conditional types need the widest generic argument
-import type { z } from 'zod'
+import type * as z4 from 'zod/v4/core'
 
 import type {
   InputBooleanFieldOptions,
@@ -8,29 +7,41 @@ import type {
   InputStringFieldOptions,
 } from '@/types/FieldOptions'
 
-// Options should be optional, but the default one should be set by default, user can overwrite them, I think I need to split and duplicate it into two types
-export type FieldValueToOptions<T> = T extends z.ZodBoolean
+/**
+ * Type-level counterpart of `unwrapZodType`: strips optional, nullable,
+ * default, readonly, catch, pipe and lazy wrappers from a schema type.
+ */
+export type UnwrapZodType<T> =
+  T extends z4.$ZodPipe<infer In, infer Out>
+    ? In extends z4.$ZodTransform
+      ? UnwrapZodType<Out>
+      : UnwrapZodType<In>
+    : T extends z4.$ZodLazy<infer Inner>
+      ? UnwrapZodType<Inner>
+      : T extends { _zod: { def: { innerType: infer Inner } } }
+        ? UnwrapZodType<Inner>
+        : T
+
+type BaseTypeToOptions<T> = T extends z4.$ZodBoolean
   ? Partial<InputBooleanFieldOptions>
-  : T extends z.ZodString
+  : T extends z4.$ZodString
     ? Partial<InputStringFieldOptions>
-    : T extends z.ZodNumber
+    : T extends z4.$ZodNumber
       ? Partial<InputNumberFieldOptions>
-      : T extends z.ZodEnum<any>
+      : T extends z4.$ZodEnum
         ? Partial<InputEnumFieldOptions>
-        : T extends z.ZodNativeEnum<any>
-          ? Partial<InputEnumFieldOptions>
-          : T extends z.ZodObject<any>
-            ? MappedFieldOptions<T>
-            : never
+        : T extends z4.$ZodObject
+          ? MappedFieldOptions<T>
+          : never
 
-export type MappedFieldOptions<T extends z.AnyZodObject> = {
-  [K in keyof T['shape']]?: FieldValueToOptions<T['shape'][K]>
-}
+/** Options accepted for a single schema field, whatever it is wrapped in. */
+export type FieldValueToOptions<T> = T extends z4.$ZodType
+  ? BaseTypeToOptions<UnwrapZodType<T>>
+  : never
 
-export type UnwrapZodType<T extends z.ZodTypeAny> = T extends {
-  _def: { innerType: infer U }
+/** Options object mirroring the shape of an object schema. */
+export type MappedFieldOptions<T extends z4.$ZodObject> = {
+  [K in keyof T['_zod']['def']['shape']]?: FieldValueToOptions<
+    T['_zod']['def']['shape'][K]
+  >
 }
-  ? U extends z.ZodTypeAny
-    ? UnwrapZodType<U>
-    : T
-  : T

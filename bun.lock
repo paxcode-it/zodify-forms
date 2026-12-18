@@ -25,11 +25,11 @@
       "version": "0.0.0-development",
       "devDependencies": {
         "@types/react": "^19.2.0",
-        "zod": "^3.0.0",
+        "zod": "^4.6.7",
       },
       "peerDependencies": {
         "@types/react": ">=18",
-        "zod": "^3.0.0",
+        "zod": "^3.25.0 || ^4.0.0",
       },
       "optionalPeers": [
         "@types/react",
@@ -39,10 +39,10 @@
       "name": "@paxcode-it/zodify-forms",
       "version": "0.0.0-development",
       "devDependencies": {
-        "zod": "^3.0.0",
+        "zod": "^4.6.7",
       },
       "peerDependencies": {
-        "zod": "^3.0.0",
+        "zod": "^3.25.0 || ^4.0.0",
       },
     },
   },
@@ -881,7 +881,7 @@
 
     "yuku": ["yuku@0.30.2", "", { "optionalDependencies": { "@yuku-toolchain/darwin-arm64": "0.30.2", "@yuku-toolchain/darwin-x64": "0.30.2", "@yuku-toolchain/linux-arm64": "0.30.2", "@yuku-toolchain/linux-x64": "0.30.2", "@yuku-toolchain/win32-arm64": "0.30.2", "@yuku-toolchain/win32-x64": "0.30.2" }, "peerDependencies": { "@yuku-toolchain/wasm": "0.30.2" }, "optionalPeers": ["@yuku-toolchain/wasm"] }, "sha512-kKeUUOX5Y8a0Yl21BVoNQKn0peozBH9TNmu2Y/8JR6ZaHwB4oMwhGq2MPbyvXt/ikIs0cSJo6BB8UATceEKW6A=="],
 
-    "zod": ["zod@3.25.76", "", {}, "sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ=="],
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "zod-to-fields": ["zod-to-fields@workspace:packages/zod-to-fields"],
 

@@ -1,47 +1,38 @@
-import type { EnumLike, ZodArray } from 'zod'
-import * as z from 'zod'
+import type * as z4 from 'zod/v4/core'
 
-// Type Guard for ZodString
-function isZodString(value: z.ZodTypeAny): value is z.ZodString {
-  return value instanceof z.ZodString
+// Schemas are discriminated on `_zod.def.type` instead of `instanceof`, so the
+// guards work for both `zod` and `zod/mini` schemas.
+
+function isZodString(value: z4.$ZodType): value is z4.$ZodString {
+  return value._zod.def.type === 'string'
 }
 
-// Type Guard for ZodNumber
-function isZodNumber(value: z.ZodTypeAny): value is z.ZodNumber {
-  return value instanceof z.ZodNumber
+function isZodNumber(value: z4.$ZodType): value is z4.$ZodNumber {
+  return value._zod.def.type === 'number'
 }
 
-// Type Guard for ZodBoolean
-function isZodBoolean(value: z.ZodTypeAny): value is z.ZodBoolean {
-  return value instanceof z.ZodBoolean
+function isZodBoolean(value: z4.$ZodType): value is z4.$ZodBoolean {
+  return value._zod.def.type === 'boolean'
 }
 
-// Type Guard for ZodEnum
-function isZodEnum<T extends [string, ...string[]]>(
-  value: z.ZodTypeAny
-): value is z.ZodEnum<T> {
-  return value instanceof z.ZodEnum
+// Covers `z.enum([...])`, `z.enum({...})` and `z.nativeEnum(...)`.
+function isZodEnum(value: z4.$ZodType): value is z4.$ZodEnum {
+  return value._zod.def.type === 'enum'
 }
 
-// Type Guard for ZodNativeEnum
-function isZodNativeEnum<T extends EnumLike>(
-  value: z.ZodTypeAny
-): value is z.ZodNativeEnum<T> {
-  return value instanceof z.ZodNativeEnum
+function isZodObject(value: z4.$ZodType): value is z4.$ZodObject {
+  return value._zod.def.type === 'object'
 }
 
-// Type Guard for ZodArray
-function isZodArray<T extends ZodArray<z.ZodTypeAny>>(
-  value: z.ZodTypeAny
-): value is z.ZodArray<T> {
-  return value instanceof z.ZodArray
+function isZodArray(value: z4.$ZodType): value is z4.$ZodArray {
+  return value._zod.def.type === 'array'
 }
 
 export {
   isZodArray,
   isZodBoolean,
   isZodEnum,
-  isZodNativeEnum,
   isZodNumber,
+  isZodObject,
   isZodString,
 }
