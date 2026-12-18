@@ -1,7 +1,7 @@
 {
   "name": "@paxcode-it/zodify-forms",
   "private": true,
-  "version": "0.0.0-development",
+  "version": "0.0.0",
   "description": "Turn your Zod schemas into configurable field arrays for easy integration with HTML, React, Vue, and more.",
   "type": "module",
   "author": "Wojciech Król <wojciechkrol97@gmail.com>",
