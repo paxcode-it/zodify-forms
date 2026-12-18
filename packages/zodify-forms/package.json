@@ -50,15 +50,12 @@
   },
   "scripts": {
     "build": "tsup",
-    "test": "jest",
+    "test": "bun test",
     "deploy": "semantic-release -e semantic-release-monorepo"
   },
   "devDependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "zod": "^3.0.0"
-  },
-  "dependencies": {
-    "validator": "13.12.0"
   }
 }

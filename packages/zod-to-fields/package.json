@@ -52,16 +52,12 @@
   },
   "scripts": {
     "build": "tsup",
-    "test": "jest",
+    "test": "bun test",
     "deploy": "semantic-release -e semantic-release-monorepo"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
-    "@types/validator": "13.12.0",
     "react": "^18.2.0",
     "zod": "^3.0.0"
-  },
-  "dependencies": {
-    "validator": "13.12.0"
   }
 }

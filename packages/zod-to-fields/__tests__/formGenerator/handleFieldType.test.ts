@@ -1,4 +1,4 @@
-import { isMobilePhone } from 'validator'
+import { describe, expect, it } from 'bun:test'
 import * as z from 'zod'
 
 import type {
@@ -184,7 +184,7 @@ describe('handleFieldValue function with methods', () => {
   it('should handle ZodString with custom validation => refine()', () => {
     // Arrange
     const fieldKey = 'name'
-    const fieldValue = z.string().refine(isMobilePhone, {
+    const fieldValue = z.string().refine(value => /^\+?\d{9,15}$/.test(value), {
       message: 'Must be a valid phone number',
     })
 
