@@ -2,7 +2,7 @@
     Zod To Fields
 </h1>
 <p align="center">
-    <img src="zod-to-fields.svg" alt="Logo" height="300" />
+    <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/packages/zod-to-fields/zod-to-fields.svg" alt="Logo" height="300" />
 </p>
 
 > **<p align="center">
@@ -14,17 +14,14 @@
     <a href="https://www.npmjs.com/package/zod-to-fields">
         <img src="https://img.shields.io/npm/l/zod-to-fields.svg" alt="License" />
     </a>
-    <a href="https://codecov.io/gh/wojtekKrol/zod-to-fields">
-        <img src="https://img.shields.io/codecov/c/github/wojtekKrol/zod-to-fields.svg" alt="Coverage" />
-    </a>
     <a href="https://npmjs.org/package/zod-to-fields">
         <img src="https://img.shields.io/npm/dm/zod-to-fields.svg" alt="Downloads" />
     </a>
     <a href="https://npmjs.org/package/zod-to-fields">
         <img src="https://img.shields.io/npm/v/zod-to-fields.svg" alt="Version" />
     </a>
-    <a href="https://github.com/wojtekKrol/zod-to-fields/actions?query=branch:main">
-        <img src="https://img.shields.io/github/actions/workflow/status/wojtekKrol/zod-to-fields/CI.yml.svg?branch=main" alt="Status" />
+    <a href="https://github.com/paxcode-it/zodify-forms/actions/workflows/ci.yml?query=branch%3Amain">
+        <img src="https://img.shields.io/github/actions/workflow/status/paxcode-it/zodify-forms/ci.yml?branch=main" alt="Status" />
     </a>
 </p>
 
@@ -37,9 +34,8 @@
    - [Basic Example](#basic-example)
    - [Advanced Usage](#advanced-usage)
 5. [API Reference](#api-reference)
-6. [Examples](#examples)
-7. [Contributing](#contributing)
-8. [License](#license)
+6. [Contributing](#contributing)
+7. [License](#license)
 
 ## 📑 Introduction
 
@@ -70,9 +66,11 @@ const schema = z.object({
 The function `createOptions` will offer real-time attribute suggestions based on your Zod schema types.
 
 ```typescript
-const options = createOptions(schema)({
-  // IDE suggestions here
-})
+const options = createOptions(schema)
+  .withFieldOptions({
+    // IDE suggestions here
+  })
+  .build()
 ```
 
 ## 💻 Installation
@@ -81,16 +79,23 @@ Ensure you have the power of Zod To Fields in your project by installing it via 
 
 ```bash
 # With npm
-npm install zod-to-fields
+npm install zod-to-fields zod
+
+# With Bun
+bun add zod-to-fields zod
+
+# With pnpm
+pnpm add zod-to-fields zod
 
 # With Yarn
-yarn add zod-to-fields
-
-# With Pnpm
-pnpm install zod-to-fields
+yarn add zod-to-fields zod
 ```
 
-> **🔔 Note**: This package is optimized for ECMAScript modules (ESM). Ensure your environment supports ESM imports.
+### Requirements
+
+- **Zod 4.** Schemas from `zod` v4 and `zod/mini` are supported. If you are still on `zod@^3.25`, import your schemas from `zod/v4`. Zod 3 schemas are not supported; use `zod-to-fields@0.1` for those.
+- **ESM only.** The package ships ECMAScript modules and requires Node.js 22 or newer (or any modern bundler).
+- **TypeScript users** should have `@types/react` installed, because field attributes are typed with React's HTML attribute types. React itself is not required at runtime.
 
 ## 🚀 Usage
 
@@ -108,14 +113,24 @@ const schema = z.object({
   isActive: z.boolean(),
 })
 
-const options = ztf.createOptions(schema)({
-  name: { label: 'Full Name' },
-  age: { label: 'Your Age', type: 'number' },
-  isActive: { label: 'Active Status', type: 'checkbox' },
-})
+const options = ztf
+  .createOptions(schema)
+  .withFieldOptions({
+    name: { label: 'Full Name' },
+    age: { label: 'Your Age', type: 'number' },
+    isActive: { label: 'Active Status', type: 'checkbox' },
+  })
+  .build()
 
 const formFields = ztf.generateFields(schema, options)
+// [
+//   { id: 'name', name: 'name', label: 'Full Name', tag: 'input', type: 'text' },
+//   { id: 'age', name: 'age', label: 'Your Age', tag: 'input', type: 'number', inputMode: 'numeric' },
+//   { id: 'isActive', name: 'isActive', label: 'Active Status', tag: 'input', type: 'checkbox' },
+// ]
 ```
+
+Options are optional: `ztf.generateFields(schema)` returns fields with sensible defaults.
 
 ## 🧙 Advanced Usage
 
@@ -144,10 +159,25 @@ const schema = z.object({
 })
 ```
 
+A nested object becomes `{ [key]: { fields, description } }` in the generated array. The description comes from `.describe()` or `.meta({ description })` on the nested object.
+
+### Supported Types
+
+| Zod type                                           | Generated field                             |
+| -------------------------------------------------- | ------------------------------------------- |
+| `z.string()`                                       | `<input type="text">`                       |
+| `z.number()`                                       | `<input type="number" inputMode="numeric">` |
+| `z.boolean()`                                      | `<input type="checkbox">`                   |
+| `z.enum([...])`, `z.enum({...})`, `z.nativeEnum()` | `<select>` with one option per enum member  |
+| `z.object({...})`                                  | Nested `fields` array                       |
+
+Any other type throws an `Unsupported Zod type` error.
+
+Wrappers are looked through, so the field is generated from the underlying type: `.optional()`, `.nullable()`, `.nullish()`, `.default()`, `.prefault()`, `.catch()`, `.readonly()`, `.refine()`, `.transform()`, `.pipe()`, `z.preprocess()` and `z.lazy()`.
+
 ### Enums and Native Enums
 
-The library also supports Zod's enum and nativeEnum types,
-allowing you to use either string-based or native TypeScript enums as options in your form fields.
+Enums render as a `select` by default. Option labels are the capitalized enum keys and option values are the enum values. Array enums (`z.enum(['USD', 'EUR'])`), object enums (`z.enum({ small: 's' })`) and native TypeScript enums (`z.nativeEnum(Colors)`) are all supported. Pass your own `options` to override the generated ones.
 
 ## 📖 API Reference
 
@@ -156,7 +186,7 @@ allowing you to use either string-based or native TypeScript enums as options in
 ```typescript
 /**
  * Creates and manages field options based on a Zod schema.
- * @param initialSchema The initial Zod schema.
+ * @param schema The object schema the options belong to.
  * @returns An object containing methods for manipulating field options.
  */
 ```
@@ -169,7 +199,7 @@ const options = createOptions(schema)
 
 #### Parameters
 
-- `initialSchema`: Your Zod schema object.
+- `schema`: Your Zod object schema. It is only used to infer the option types.
 
 #### Returns
 
@@ -227,13 +257,33 @@ const { build } = createOptions(schema).withFieldOptions({
 const finalOptions = build()
 ```
 
-## 📂 Examples
+### `generateFields`
 
-Refer to the `/examples` folder for real-world scenarios and advanced usage.
+```typescript
+/**
+ * Generates an array of form elements based on the given Zod schema and options.
+ * @param schema The Zod object schema.
+ * @param options Additional field options, mirroring the shape of the schema.
+ * @returns An array of form fields.
+ */
+```
+
+#### Usage
+
+```typescript
+const fields = generateFields(schema, options)
+```
+
+### Other exports
+
+- `zodKeys(schema)`: returns the dot-separated keys of a schema, for example `['name', 'address.city']`.
+- `unwrapZodType(schema)`: strips wrappers such as `.optional()` and returns the underlying schema.
+- `checkIfFieldsOverlapWithSchema(schemaKeys, fields)`: throws when generated fields and schema keys do not match.
+- Type guards for generated fields: `isFormFieldsArray`, `isNestedObjectFieldOptions`, `isInputStringFieldOptions`, `isInputNumberFieldOptions`, `isInputBooleanFieldOptions`, `isInputEnumFieldOptions`.
 
 ## 🤝 Contributing
 
-We love community contributions! For guidelines on how to contribute, please see [CONTRIBUTING.md](CONTRIBUTING.md).
+We love community contributions! For guidelines on how to contribute, please see [CONTRIBUTING.md](https://github.com/paxcode-it/zodify-forms/blob/main/CONTRIBUTING.md).
 
 ## 📜 License
 

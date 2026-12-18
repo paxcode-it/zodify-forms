@@ -6,6 +6,8 @@
     <img src="zodify-forms.svg" alt="Logo" height="300" />
 </p>
 
+> **Work in progress.** This package is not published yet. The description below is the goal, not the current state.
+
 **ZodifyForms** is a dynamic React form generator that seamlessly integrates with Zod schemas to create robust, type-safe forms using React Hook Form. Designed for simplicity and efficiency, this library automates the form creation process, transforming Zod schemas into fully functional React forms with minimal effort.
 
 <div align="center">
