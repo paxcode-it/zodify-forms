@@ -1,4 +1,4 @@
-import { FormFieldsArray } from '@/types/FormFieldsArray'
+import type { FormFieldsArray } from '@/types/FormFieldsArray'
 import { checkIfFieldsOverlapWithSchema } from '@/utils/fieldValidators'
 
 describe('checkIfFieldsOverlapWithSchema', () => {

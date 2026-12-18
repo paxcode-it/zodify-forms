@@ -1,6 +1,6 @@
-import { EnumLike, z } from 'zod'
+import type { EnumLike, z } from 'zod'
 
-import {
+import type {
   InputBooleanFieldOptions,
   InputEnumFieldOptions,
   InputNumberFieldOptions,
@@ -90,10 +90,10 @@ const handleNativeZodEnum = <T extends EnumLike>(
 // }
 
 export {
+  handleNativeZodEnum,
   handleZodBoolean,
+  handleZodEnum,
   handleZodNumber,
   handleZodString,
-  handleZodEnum,
-  handleNativeZodEnum,
   // handleZodArray,
 }

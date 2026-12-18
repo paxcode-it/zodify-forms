@@ -1,13 +1,13 @@
 import {
-  ZodObject,
-  ZodNullable,
   ZodArray,
+  ZodNullable,
+  ZodObject,
   ZodOptional,
-  ZodTypeAny,
-  z,
+  type ZodTypeAny,
+  type z,
 } from 'zod'
 
-import { UnwrapZodType } from '@/types/UtilityTypes'
+import type { UnwrapZodType } from '@/types/UtilityTypes'
 
 /**
  * Recursively retrieves the keys of a Zod schema including nested keys.
@@ -72,4 +72,4 @@ const unwrapZodType = <T extends z.ZodTypeAny>(
   return unwrappedType as UnwrapZodType<T>
 }
 
-export { zodKeys, unwrapZodType }
+export { unwrapZodType, zodKeys }

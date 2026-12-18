@@ -52,9 +52,6 @@
   },
   "scripts": {
     "build": "tsup",
-    "lint": "bun run lint:code && bun run lint:text",
-    "lint:code": "eslint --cache --cache-location node_modules/.cache/eslint --cache-strategy content --ext ts .",
-    "lint:text": "prettier --check \"**/*.{json,md,mdx,yml}\"",
     "test": "jest",
     "deploy": "semantic-release -e semantic-release-monorepo"
   },

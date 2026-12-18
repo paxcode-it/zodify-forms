@@ -1,8 +1,8 @@
 import type { BaseFieldAttributes } from '@/types/FieldAttributes'
 import type {
   PartialFieldInputAttributes,
-  PartialFieldSelectAttributes,
   PartialFieldOptionAttributes,
+  PartialFieldSelectAttributes,
 } from '@/types/HTMLAttributes'
 
 type ExtendedFieldInputAttributes = BaseFieldAttributes &
@@ -43,5 +43,4 @@ type InputEnumFieldInputOptions = InputBooleanFieldOptions & {
 }
 
 export type InputEnumFieldOptions =
-  | InputEnumFieldSelectOptions
-  | InputEnumFieldInputOptions
+  InputEnumFieldSelectOptions | InputEnumFieldInputOptions

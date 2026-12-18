@@ -1,4 +1,4 @@
-import {
+import type {
   InputBooleanFieldOptions,
   InputEnumFieldOptions,
   InputNumberFieldOptions,
@@ -18,7 +18,6 @@ export type NestedObjectFieldOptions = {
   }
 }
 export type GenericFieldOptions =
-  | GenericSingleFieldOptions
-  | NestedObjectFieldOptions
+  GenericSingleFieldOptions | NestedObjectFieldOptions
 
 export type FormFieldsArray = Array<GenericFieldOptions>

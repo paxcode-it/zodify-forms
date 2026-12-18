@@ -1,11 +1,11 @@
-/* eslint-disable no-console */
-import {
+// biome-ignore-all lint/suspicious/noConsole: opt-in debug logging behind the `debugging` flag
+import type {
   InputBooleanFieldOptions,
   InputEnumFieldOptions,
   InputNumberFieldOptions,
   InputStringFieldOptions,
 } from '@/types/FieldOptions'
-import {
+import type {
   FormFieldsArray,
   GenericFieldOptions,
   GenericSingleFieldOptions,
@@ -158,11 +158,11 @@ function isObjectOfFormFieldsArrays(
 
 export {
   isFormFieldsArray,
-  isNestedObjectFieldOptions,
   isGenericSingleFieldOptions,
   isInputBooleanFieldOptions,
-  isInputStringFieldOptions,
-  isInputNumberFieldOptions,
   isInputEnumFieldOptions,
+  isInputNumberFieldOptions,
+  isInputStringFieldOptions,
+  isNestedObjectFieldOptions,
   isObjectOfFormFieldsArrays,
 }

@@ -1,6 +1,0 @@
-.idea
-pnpm-lock.json
-node_modules
-pnpm-debug.log
-lib
-/coverage

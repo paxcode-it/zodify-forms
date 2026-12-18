@@ -1,11 +1,11 @@
 import * as z from 'zod'
 
 import {
-  isZodString,
-  isZodNumber,
   isZodBoolean,
   isZodEnum,
   isZodNativeEnum,
+  isZodNumber,
+  isZodString,
 } from '@/utils/typeGuards/zodTypeGuards'
 
 describe('Type guards for Zod types', () => {

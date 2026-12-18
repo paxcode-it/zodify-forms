@@ -1,4 +1,4 @@
-import { EnumLike, ZodArray } from 'zod'
+import type { EnumLike, ZodArray } from 'zod'
 import * as z from 'zod'
 
 // Type Guard for ZodString
@@ -38,10 +38,10 @@ function isZodArray<T extends ZodArray<z.ZodTypeAny>>(
 }
 
 export {
-  isZodString,
-  isZodNumber,
+  isZodArray,
   isZodBoolean,
   isZodEnum,
   isZodNativeEnum,
-  isZodArray,
+  isZodNumber,
+  isZodString,
 }

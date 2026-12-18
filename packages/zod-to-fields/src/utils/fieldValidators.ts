@@ -1,4 +1,4 @@
-import { FormFieldsArray } from '@/types/FormFieldsArray'
+import type { FormFieldsArray } from '@/types/FormFieldsArray'
 
 /**
  * Validates if the keys from a Zod schema match with the field names in an array of form fields.
@@ -28,8 +28,7 @@ const checkIfFieldsOverlapWithSchema = (
     throw new Error('Fields length does not match schema length')
   }
 
-  while (schemaKeys.length > 0) {
-    const key = schemaKeys.shift()!
+  for (const key of schemaKeys) {
     const index = fieldsNames.indexOf(key)
 
     if (index === -1) {

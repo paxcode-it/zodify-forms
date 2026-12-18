@@ -1,5 +1,5 @@
-/*eslint @typescript-eslint/no-explicit-any: "off"*/
-import { z } from 'zod'
+// biome-ignore-all lint/suspicious/noExplicitAny: conditional types need the widest generic argument
+import type { z } from 'zod'
 
 import type {
   InputBooleanFieldOptions,

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-import {
+import type {
   InputBooleanFieldOptions,
   InputEnumFieldOptions,
   InputNumberFieldOptions,
