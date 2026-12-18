@@ -9,10 +9,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git@github.com:paxcode-it/zodify-forms",
-    "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
+    "url": "git+https://github.com/paxcode-it/zodify-forms.git",
     "directory": "packages/zodify-forms"
   },
+  "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com/",
     "access": "public"
@@ -49,9 +49,8 @@
     "zod": "^3.0.0"
   },
   "scripts": {
-    "preinstall": "npx only-allow pnpm",
     "build": "tsup",
-    "lint": "pnpm lint:code && pnpm lint:text",
+    "lint": "bun run lint:code && bun run lint:text",
     "lint:code": "eslint --cache --cache-location node_modules/.cache/eslint --cache-strategy content --ext ts .",
     "lint:text": "prettier --check \"**/*.{json,md,mdx,yml}\"",
     "test": "jest",
