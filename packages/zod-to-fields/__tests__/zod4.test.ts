@@ -251,3 +251,87 @@ describe('option types', () => {
     expect(options).toBeDefined()
   })
 })
+
+describe('recursive schemas', () => {
+  it('rejects a getter-based recursive object with a clear error', () => {
+    const Category = z.object({
+      name: z.string(),
+      get parent() {
+        return Category.optional()
+      },
+    })
+
+    expect(() => generateFields(Category)).toThrow('Recursive schema')
+    expect(() => zodKeys(Category)).toThrow('Recursive schema')
+  })
+
+  it('rejects a lazy recursive object with a clear error', () => {
+    type Node = { value: string; next?: Node }
+    const Node: z.ZodType<Node> = z.object({
+      value: z.string(),
+      next: z.lazy(() => Node).optional(),
+    })
+    const schema = z.object({ head: Node })
+
+    expect(() => generateFields(schema)).toThrow('Recursive schema')
+  })
+
+  it('rejects recursion through arrays in zodKeys', () => {
+    const Tree = z.object({
+      label: z.string(),
+      get children() {
+        return z.array(Tree)
+      },
+    })
+
+    expect(() => zodKeys(Tree)).toThrow('Recursive schema')
+  })
+
+  it('does not hang on a lazy schema that only refers to itself', () => {
+    const Loop: z.ZodType = z.lazy(() => Loop.optional())
+
+    expect(() => unwrapZodType(Loop)).toThrow('Recursive schema')
+  })
+
+  it('still allows the same object schema in sibling fields', () => {
+    const Address = z.object({ city: z.string() })
+    const schema = z.object({ billing: Address, shipping: Address })
+
+    expect(zodKeys(schema)).toEqual(['billing.city', 'shipping.city'])
+    expect(generateFields(schema)).toHaveLength(2)
+  })
+})
+
+describe('descriptions on wrappers', () => {
+  it('finds a description set between two wrappers', () => {
+    const schema = z.object({
+      address: z
+        .object({ city: z.string() })
+        .optional()
+        .describe('Middle')
+        .nullable(),
+    })
+
+    expect(generateFields(schema)[0]).toMatchObject({
+      address: { description: 'Middle' },
+    })
+  })
+})
+
+describe('mixed native enums', () => {
+  it('keeps string members and skips numeric reverse mappings', () => {
+    enum Mixed {
+      zero,
+      one,
+      text = 'text',
+    }
+
+    expect(handleFieldValue('mixed', z.nativeEnum(Mixed))).toMatchObject({
+      options: [
+        { label: 'Zero', value: 0 },
+        { label: 'One', value: 1 },
+        { label: 'Text', value: 'text' },
+      ],
+    })
+  })
+})

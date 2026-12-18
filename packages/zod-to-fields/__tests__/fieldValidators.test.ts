@@ -98,4 +98,16 @@ describe('checkIfFieldsOverlapWithSchema', () => {
       'Fields length does not match schema length'
     )
   })
+
+  it('should not mutate the schema keys passed in', () => {
+    // Arrange
+    const schemaKeys = ['username', 'password']
+    const fields = [{ name: 'username' }, { name: 'password' }]
+
+    // Act
+    checkIfFieldsOverlapWithSchema(schemaKeys, fields as FormFieldsArray)
+
+    // Assert
+    expect(schemaKeys).toEqual(['username', 'password'])
+  })
 })

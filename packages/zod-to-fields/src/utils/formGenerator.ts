@@ -26,6 +26,7 @@ import {
   isZodObject,
   isZodString,
 } from '@/utils/typeGuards/zodTypeGuards'
+import { recursiveSchemaError, unwrapChain } from '@/utils/unwrap'
 import { unwrapZodType } from '@/utils/zodHelpers'
 
 /**
@@ -101,40 +102,30 @@ const createOptions = <T extends z4.$ZodObject>(
   return { withFieldOptions, build }
 }
 
-/**
- * Generates an array of form elements based on the given Zod schema and options.
- * @param schema - The Zod object schema.
- * @param options - Additional field options, mirroring the shape of the schema.
- * @returns An array of form fields. Nested objects become `{ [key]: { fields, description } }`.
- */
-const generateFields = <T extends z4.$ZodObject>(
-  schema: T,
-  options?: MappedFieldOptions<T>
+const generateFieldsFor = (
+  schema: z4.$ZodObject,
+  options: Record<string, unknown> | undefined,
+  ancestors: readonly z4.$ZodType[]
 ): FormFieldsArray => {
-  const baseSchema: z4.$ZodType = unwrapZodType(schema)
-
-  if (!isZodObject(baseSchema)) {
-    throw new Error('generateFields expects a Zod object schema')
-  }
-
-  const untypedOptions = options as Record<string, unknown> | undefined
   const finalResult: FormFieldsArray = []
 
-  for (const [fieldKey, fieldValue] of Object.entries(
-    baseSchema._zod.def.shape
-  )) {
-    const fieldOptions = untypedOptions?.[fieldKey]
-    const baseType: z4.$ZodType = unwrapZodType(fieldValue)
+  for (const [fieldKey, fieldValue] of Object.entries(schema._zod.def.shape)) {
+    const fieldOptions = options?.[fieldKey]
+    const chain = unwrapChain(fieldValue)
+    const baseType = chain.at(-1) as z4.$ZodType
 
     if (isZodObject(baseType)) {
-      // `.describe()` / `.meta()` can sit on the object itself or on a wrapper around it
-      const description =
-        globalRegistry.get(fieldValue)?.description ??
-        globalRegistry.get(baseType)?.description
+      if (ancestors.includes(baseType)) throw recursiveSchemaError(fieldKey)
 
-      const fields = generateFields(
+      // `.describe()` / `.meta()` can sit on the object or on any wrapper around it
+      const description = chain
+        .map(wrapped => globalRegistry.get(wrapped)?.description)
+        .find(Boolean)
+
+      const fields = generateFieldsFor(
         baseType,
-        fieldOptions as MappedFieldOptions<typeof baseType>
+        fieldOptions as Record<string, unknown> | undefined,
+        [...ancestors, baseType]
       )
 
       finalResult.push({ [fieldKey]: { fields, description } })
@@ -152,6 +143,30 @@ const generateFields = <T extends z4.$ZodObject>(
   }
 
   return finalResult
+}
+
+/**
+ * Generates an array of form elements based on the given Zod schema and options.
+ * @param schema - The Zod object schema.
+ * @param options - Additional field options, mirroring the shape of the schema.
+ * @returns An array of form fields. Nested objects become `{ [key]: { fields, description } }`.
+ * @throws Will throw an error for unsupported field types and for object schemas that contain themselves.
+ */
+const generateFields = <T extends z4.$ZodObject>(
+  schema: T,
+  options?: MappedFieldOptions<T>
+): FormFieldsArray => {
+  const baseSchema: z4.$ZodType = unwrapZodType(schema)
+
+  if (!isZodObject(baseSchema)) {
+    throw new Error('generateFields expects a Zod object schema')
+  }
+
+  return generateFieldsFor(
+    baseSchema,
+    options as Record<string, unknown> | undefined,
+    [baseSchema]
+  )
 }
 
 export type { OptionsBuilder }

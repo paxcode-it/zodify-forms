@@ -2,14 +2,7 @@ import type * as z4 from 'zod/v4/core'
 
 import type { UnwrapZodType } from '@/types/UtilityTypes'
 import { isZodArray, isZodObject } from '@/utils/typeGuards/zodTypeGuards'
-
-const assertZod4Schema = (schema: unknown): void => {
-  if (typeof schema !== 'object' || schema === null || !('_zod' in schema)) {
-    throw new Error(
-      'zod-to-fields requires Zod 4 schemas (from "zod" v4, "zod/v4" or "zod/mini").'
-    )
-  }
-}
+import { recursiveSchemaError, unwrapChain } from '@/utils/unwrap'
 
 /**
  * Strips wrappers such as `.optional()`, `.nullable()`, `.default()`,
@@ -21,35 +14,31 @@ const assertZod4Schema = (schema: unknown): void => {
  * unwrapZodType(z.string().optional().default('a')) // z.string()
  */
 const unwrapZodType = <T extends z4.$ZodType>(zodType: T): UnwrapZodType<T> => {
-  assertZod4Schema(zodType)
+  return unwrapChain(zodType).at(-1) as UnwrapZodType<T>
+}
 
-  let current: z4.$ZodType = zodType
+const collectKeys = (
+  schema: z4.$ZodType,
+  parentKey: string,
+  ancestors: readonly z4.$ZodType[]
+): string[] => {
+  const baseType: z4.$ZodType = unwrapZodType(schema)
 
-  for (;;) {
-    const def = (current as z4.$ZodTypes)._zod.def
-
-    switch (def.type) {
-      case 'optional':
-      case 'nullable':
-      case 'nonoptional':
-      case 'default':
-      case 'prefault':
-      case 'catch':
-      case 'readonly':
-        current = def.innerType
-        break
-      case 'pipe':
-        // `schema.transform(fn)` keeps the input schema on `in`, while
-        // `z.preprocess(fn, schema)` puts the transform there instead.
-        current = def.in._zod.def.type === 'transform' ? def.out : def.in
-        break
-      case 'lazy':
-        current = def.getter()
-        break
-      default:
-        return current as UnwrapZodType<T>
-    }
+  if (isZodArray(baseType)) {
+    return collectKeys(baseType._zod.def.element, parentKey, ancestors)
   }
+
+  if (isZodObject(baseType)) {
+    if (ancestors.includes(baseType)) throw recursiveSchemaError(parentKey)
+
+    const nextAncestors = [...ancestors, baseType]
+
+    return Object.entries(baseType._zod.def.shape).flatMap(([key, value]) =>
+      collectKeys(value, parentKey ? `${parentKey}.${key}` : key, nextAncestors)
+    )
+  }
+
+  return [parentKey].filter(Boolean)
 }
 
 /**
@@ -60,6 +49,7 @@ const unwrapZodType = <T extends z4.$ZodType>(zodType: T): UnwrapZodType<T> => {
  * @param schema - The Zod schema from which to retrieve the keys.
  * @param parentKey - A prefix to be prepended to each nested key. Useful for nested objects.
  * @returns An array of string keys.
+ * @throws Will throw an error if an object schema contains itself.
  * @example
  *
  * const nestedSchema = z.object({
@@ -75,19 +65,7 @@ const unwrapZodType = <T extends z4.$ZodType>(zodType: T): UnwrapZodType<T> => {
 const zodKeys = (schema: z4.$ZodType, parentKey: string = ''): string[] => {
   if (schema === null || schema === undefined) return []
 
-  const baseType: z4.$ZodType = unwrapZodType(schema)
-
-  if (isZodArray(baseType)) {
-    return zodKeys(baseType._zod.def.element, parentKey)
-  }
-
-  if (isZodObject(baseType)) {
-    return Object.entries(baseType._zod.def.shape).flatMap(([key, value]) =>
-      zodKeys(value, parentKey ? `${parentKey}.${key}` : key)
-    )
-  }
-
-  return [parentKey].filter(Boolean)
+  return collectKeys(schema, parentKey, [])
 }
 
 export { unwrapZodType, zodKeys }

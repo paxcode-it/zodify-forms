@@ -171,7 +171,7 @@ A nested object becomes `{ [key]: { fields, description } }` in the generated ar
 | `z.enum([...])`, `z.enum({...})`, `z.nativeEnum()` | `<select>` with one option per enum member  |
 | `z.object({...})`                                  | Nested `fields` array                       |
 
-Any other type throws an `Unsupported Zod type` error.
+Any other type throws an `Unsupported Zod type` error. Recursive object schemas (an object that contains itself, directly or through `z.lazy()`) are not supported and throw a `Recursive schema` error.
 
 Wrappers are looked through, so the field is generated from the underlying type: `.optional()`, `.nullable()`, `.nullish()`, `.default()`, `.prefault()`, `.catch()`, `.readonly()`, `.refine()`, `.transform()`, `.pipe()`, `z.preprocess()` and `z.lazy()`.
 
