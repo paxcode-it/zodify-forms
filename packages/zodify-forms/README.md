@@ -6,6 +6,10 @@
     <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/packages/zodify-forms/zodify-forms.svg" alt="Logo" height="300" />
 </p>
 
+<p align="center">
+    <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/docs/media/zodify-forms-demo.gif" alt="A Zod schema, the shadcn/ui form generated from it, and counters showing that typing renders only the field that is typed in" />
+</p>
+
 `zodify-forms` generates React forms from [Zod 4](https://zod.dev) schemas.
 Give it a schema and you get a working form: the right control for every
 field, validation and messages from the same schema, and typed values on
@@ -316,6 +320,10 @@ the form is submitted, so a number input can show `1.` halfway through
 `1.5`. A control that does not work with text (a slider, a date picker) can
 pass the value itself to `field.onChange`: a number, or a `Date`.
 
+Spread `field` on the input of a string, number or date component and leave
+`field.value` alone, unless the component has to show the value itself. See
+[Renders](#renders).
+
 `inputAttributes(node)` returns the attributes of an `<input>` for a string,
 number or date field: `type`, `min`, `max`, `step`, `minLength`, `maxLength`.
 
@@ -360,6 +368,35 @@ declare module 'zodify-forms' {
   }
 }
 ```
+
+### shadcn/ui
+
+[`demo/src/forms.tsx`](https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx)
+binds shadcn/ui components (Field, Input, Select, Checkbox, Switch,
+RadioGroup, Button) to `zodify-forms`. Copy the file into an app that uses
+shadcn/ui; the [demo](https://github.com/paxcode-it/zodify-forms/tree/main/demo)
+is the form in the animation above.
+
+## Renders
+
+Typing renders nothing. The inputs of string, number and date fields are
+not controlled: React Hook Form reads and writes the elements, as with its
+`register`. Focus and blur render nothing either. A field renders when its
+message appears or goes away.
+
+That works when a component spreads `field` on its input, as in
+`<input {...field} />`: `value` is deliberately not part of the spread. A
+component that reads `field.value` (a slider, a masked input, a character
+counter) gets the current value and renders on every change, like any
+controlled component. Checkboxes, selects and other choices are controlled,
+and render when their value changes.
+
+The slots of `useForm` are memoized, so when the component that owns the
+form renders again, fields whose props did not change are left alone. Pass
+`only` and `except` inline if you like: they are compared by what they list.
+
+Submitting renders every field, because React Hook Form tells all of them
+that the form was submitted.
 
 ## Messages
 

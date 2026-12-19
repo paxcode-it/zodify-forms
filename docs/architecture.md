@@ -113,7 +113,10 @@ plus React Hook Form wiring.
   `onSubmit` receives the resolver's values, which are the output of the
   schema.
 - **Rendering.** `NodeView` (`render.tsx`) picks a view per node kind:
-  `LeafView` (`useController`), `RowArrayView` (`useFieldArray`, for arrays
+  `TextView` for string, number and date fields (React Hook Form's
+  `register`: the input is not controlled, and `field.value` is a getter
+  that starts a value subscription only when a component reads it),
+  `ChoiceView` for booleans and enums (`useController`), `RowArrayView` (`useFieldArray`, for arrays
   of objects and unions), `ValueArrayView` (an array of plain values is one
   form value), `MultiselectView` (array of enums) and `UnionContents`
   (`useWatch` on the discriminator, then the fields of that variant).
@@ -126,7 +129,10 @@ plus React Hook Form wiring.
   once per form in a state initializer, closing over an `instance` object
   that always reads the current schema and node tree. `Field` resolves its
   dot path with `locate` (`paths.ts`); a path through a union is watched so
-  the field disappears when its variant is not selected.
+  the field disappears when its variant is not selected. The slots are
+  memoized (`Fields` compares `only` and `except` by content), so a render
+  of the component that owns the form does not reach the fields; a field
+  renders through its own React Hook Form subscription.
 - **Typed names.** `FieldName<Schema>` is the union of every dot path of
   the schema's input type (`types.ts`).
 
