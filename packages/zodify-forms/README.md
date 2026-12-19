@@ -6,9 +6,6 @@
     <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/packages/zodify-forms/zodify-forms.svg" alt="Logo" height="300" />
 </p>
 
-> **Not on npm yet.** The package works and is tested, but its first version
-> has not been published.
-
 `zodify-forms` generates React forms from [Zod 4](https://zod.dev) schemas.
 Give it a schema and you get a working form: the right control for every
 field, validation and messages from the same schema, and typed values on

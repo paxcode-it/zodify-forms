@@ -4,13 +4,12 @@ What is planned, roughly in order. Move items, do not let this page lie.
 
 ## Now
 
-1. **Release `zod-to-fields` 0.2.0.** Rewritten for Zod 4: `describeSchema`,
-   `formValues`, `parseFormValues`, `parseFormData`. Needs the npm trusted
-   publisher (see [Releasing](./releasing.md)).
-2. **Publish `zodify-forms` 0.1** for React. It is built and tested: `Form`,
-   `useForm` with typed slots, `createZodifyForms`, every field kind
-   including arrays and discriminated unions. The first publish is manual,
-   see [Releasing](./releasing.md).
+Both packages are on npm since 2026-12-19: `zod-to-fields` 0.2.0 and
+`zodify-forms` 0.1.0. Releases go through the Version Packages pull request
+(see [Releasing](./releasing.md)).
+
+1. **Use them in a real project** and fix what gets in the way, before
+   adding features.
 
 ## Next
 

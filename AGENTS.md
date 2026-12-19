@@ -88,8 +88,9 @@ command, Turborepo builds first) before running the tests of its dependents.
   right in general. The three suppressions in `zodify-forms/src/create.tsx`
   are for functions that run once per app or once per form.
 - **Changesets for private packages** are never consumed, and a leftover
-  changeset stops the Release workflow from publishing anything. Add
-  changesets for `zodify-forms` only once it is public.
+  changeset stops the Release workflow from publishing anything. Both
+  packages are public now; this applies to any new package until its first
+  publish.
 - **Recursive schemas** are rejected on purpose (`Recursive schema at ...`).
   Cycle detection lives in `src/describe/unwrap.ts` and `describeSchema.ts`.
 
