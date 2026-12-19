@@ -27,6 +27,13 @@ What is planned, roughly in order. Move items, do not let this page lie.
   schemas with async refinements.
 - **Docs site** with a live playground and `llms.txt` at its root.
 
+- **Known gaps from the first review.** Typed paths accept hidden fields
+  and reject numeric keys; items of a value array and of a checkbox group
+  have no focus on error (the first checkbox does); `Add` and `Remove` have
+  no name that says which list they belong to; defaults from a function are
+  read once per schema; `parseFormData` renumbers sparse row indexes; a
+  number field accepts everything `Number()` does (`'0x10'`).
+
 ## Later, if asked for
 
 - Adapters for Vue or Svelte as packages (today: examples).

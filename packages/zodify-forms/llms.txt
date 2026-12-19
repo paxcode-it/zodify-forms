@@ -44,6 +44,10 @@ const form = useForm({ schema, defaultValues })
 ## Rules for schemas
 
 - Field settings go in `.meta({ label, description, placeholder, component, hidden })`.
+- `.meta({ hidden: true })` leaves a field out of the form and keeps its value: an `id` passed in `defaultValues` comes back in `onSubmit`.
+- Always render `form.FormError` when laying a form out with slots. It shows messages of the schema as a whole and names any invalid field that is not on screen.
+- `defaultValues` are read once; call `form.reset(record)` when the record arrives later.
+- An optional `z.discriminatedUnion()` gets an empty choice, and submits no value while it is selected.
 - Conditional fields are a `z.discriminatedUnion()`. The form shows the choice and the fields of the selected variant. A union on `z.literal(true)` / `z.literal(false)` renders as a checkbox. Do not write show/hide logic by hand.
 - `z.array(z.object({...}))` renders rows with Add and Remove. `z.array(z.enum([...]))` renders a checkbox group.
 - Messages: `z.string({ error: 'Tell us your name' })`, `z.number().min(18, 'Adults only')`. An empty required field shows `Required`; change it with `createZodifyForms({ requiredMessage })`.

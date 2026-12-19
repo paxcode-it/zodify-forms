@@ -32,7 +32,7 @@ TypeScript.
 | Conditionals     | `z.discriminatedUnion` only. No predicate functions in metadata.        |
 | v1 scope         | string, number, boolean, enum, date, object, array, discriminated union |
 | npm name         | `zodify-forms` (unscoped)                                               |
-| Peer deps        | `react >=19`, `react-hook-form ^7.55`, `zod ^4`                         |
+| Peer deps        | `react >=19`, `react-hook-form ^7.88`, `zod ^4`                         |
 
 Out of scope for v1: server actions, multi-step forms, file inputs, async
 field-level validation, other schema libraries.

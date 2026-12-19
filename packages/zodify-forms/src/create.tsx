@@ -29,8 +29,14 @@ import type {
   ZodifyForms,
 } from '@/types'
 
-/** Rejects the one shape that describes fine but cannot be rendered yet. */
+/** Rejects the shapes that describe fine but cannot be rendered. */
 const assertRenderable = (node: FieldNode, path = ''): void => {
+  if (node.key === 'root') {
+    throw new Error(
+      `Unsupported field name "${node.path}": React Hook Form keeps the message of a group under "root". Rename the field, or leave it out with .meta({ hidden: true }).`
+    )
+  }
+
   if (node.kind === 'array') {
     if (node.element.kind === 'array') {
       throw new Error(
@@ -46,11 +52,20 @@ const assertRenderable = (node: FieldNode, path = ''): void => {
   }
 
   if (node.kind === 'union') {
+    assertRenderable(node.discriminator, path)
+
     for (const { fields } of node.variants) {
       for (const field of fields) assertRenderable(field, path)
     }
   }
 }
+
+/** A DOM event or a React synthetic event. */
+const isEvent = (value: unknown): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  ('nativeEvent' in value ||
+    (typeof Event === 'function' && value instanceof Event))
 
 function RootView({
   instance,
@@ -171,7 +186,8 @@ const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => ({
   FormError: () => <FormErrorView instance={instance} />,
   Submit: props => <SubmitView instance={instance} {...props} />,
   reset: values =>
-    values === undefined
+    // `onClick={form.reset}` passes the click event, which is not a record.
+    values === undefined || isEvent(values)
       ? instance.rhf.reset()
       : instance.rhf.reset(formValues(instance.schema, values) as FieldValues),
   rhf: instance.rhf,
@@ -237,12 +253,14 @@ const createZodifyForms = <
 
       return described
     }, [schema])
-    // The schema and its description can change between renders; the
-    // resolver and the slots read them from here.
+    // A schema written inline is a new object on every render, so the
+    // resolver and the slots read the latest one from here. The values of
+    // the form are not rebuilt: for another form, render with another `key`.
     const [source] = useState(() => ({
       schema: schema as z4.$ZodType,
       root,
       requiredMessage: options.requiredMessage,
+      shown: new Map<string, number>(),
     }))
 
     source.schema = schema
@@ -264,6 +282,7 @@ const createZodifyForms = <
         rhf,
         components,
         layout,
+        shown: source.shown,
       }
 
       return createApi(instance)

@@ -60,7 +60,9 @@ How a schema becomes a node:
    are tracked so a schema that contains itself is rejected with its path.
 
 Fields with `.meta({ hidden: true })` are skipped before their type is looked
-at, which is also the escape hatch for unsupported types.
+at, which is also the escape hatch for unsupported types. Their keys are kept
+in `hiddenKeys` of the parent node, and the form functions copy the values of
+those keys through untouched, so an `id` survives an edit form.
 
 ## Form state
 
@@ -71,10 +73,14 @@ at, which is also the escape hatch for unsupported types.
 | -------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
 | `string`, `number`, `date` | text of the input (`''` when empty)  | string, number, `Date` or ISO text; empty is `undefined` or `null` |
 | `boolean`                  | `true` / `false`                     | the same                                                           |
-| `enum`                     | option value                         | the same                                                           |
+| `enum`                     | option value, or its text            | the option value                                                   |
 | `object`                   | object                               | object; an untouched optional object is `undefined`                |
 | `array`                    | array                                | array                                                              |
-| `union`                    | discriminator and its variant fields | only the selected variant's fields                                 |
+| `union`                    | discriminator and its variant fields | only the selected variant's fields; `undefined` with no variant    |
+
+"Untouched" for an optional object means empty, or equal to what `formValues`
+builds for it from nothing (defaults and first options). Only `undefined`
+gets a default when the state is built; `null` is a value.
 
 Inputs hold text so that typing is never fought by a conversion (`'1.'` stays
 `'1.'`). The conversion runs once, on submit, and then the schema validates.
@@ -97,7 +103,13 @@ plus React Hook Form wiring.
 - **State.** React Hook Form holds the form state from `formValues`, so
   inputs hold text. The resolver (`resolver.ts`) calls `parseFormValues` and
   places messages where React Hook Form expects them: by field path, under
-  `root` for the form, under `<path>.root` for an array as a whole.
+  `root` for the form, under `<path>.root` for a group, an array or a row as
+  a whole (so the messages of the fields inside are kept). Every view
+  registers the path it shows messages for (`useShown`); a message for any
+  other path is moved to `root` with the label of its field, so a hidden or
+  unplaced field cannot block a form silently. React Hook Form validates a
+  group again only for arrays, so `useRevalidation` does it for groups and
+  rows while they show a message.
   `onSubmit` receives the resolver's values, which are the output of the
   schema.
 - **Rendering.** `NodeView` (`render.tsx`) picks a view per node kind:

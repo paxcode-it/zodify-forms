@@ -178,8 +178,8 @@ function CheckboxGroupField(props: MultiselectFieldProps): ReactNode {
   return (
     <fieldset data-field='multiselect' aria-describedby={describedBy(props)}>
       <legend>{props.label}</legend>
-      {options.map(option => {
-        const optionId = `${id}-${String(option.value)}`
+      {options.map((option, index) => {
+        const optionId = `${id}-option-${index}`
 
         return (
           <div key={String(option.value)}>
@@ -187,6 +187,8 @@ function CheckboxGroupField(props: MultiselectFieldProps): ReactNode {
               id={optionId}
               type='checkbox'
               name={field.name}
+              // The first option takes focus when the group is invalid.
+              ref={index === 0 ? field.ref : undefined}
               value={String(option.value)}
               checked={field.value.includes(option.value)}
               onChange={event => toggle(option.value, event.target.checked)}
@@ -207,6 +209,7 @@ function Fieldset(props: ObjectLayoutProps): ReactNode {
       <legend>{props.label}</legend>
       {props.description ? <p>{props.description}</p> : null}
       {props.children}
+      {props.error ? <p role='alert'>{props.error}</p> : null}
     </fieldset>
   )
 }
@@ -219,6 +222,7 @@ function ArrayFieldset(props: ArrayLayoutProps): ReactNode {
       {props.rows.map(row => (
         <div key={row.key} data-row={row.index}>
           {row.children}
+          {row.error ? <p role='alert'>{row.error}</p> : null}
           <button type='button' onClick={row.remove}>
             Remove
           </button>

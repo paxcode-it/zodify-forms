@@ -81,7 +81,7 @@
       },
       "peerDependencies": {
         "react": ">=19",
-        "react-hook-form": "^7.55.0",
+        "react-hook-form": "^7.88.0",
         "zod": "^3.25.0 || ^4.0.0",
       },
     },
