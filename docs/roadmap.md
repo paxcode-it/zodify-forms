@@ -16,7 +16,9 @@ Both packages are on npm since 2026-12-19: `zod-to-fields` 0.2.0 and
 - **Row slots for arrays.** `form.Array` with a typed `row.Field`, to lay out
   the rows of one array by hand. Today rows are customized for all arrays at
   once through `layout.array`.
-- **A shadcn/ui component set** as a copy-paste recipe for `zodify-forms`.
+- **A shadcn/ui registry item.** The bindings exist as a file to copy
+  (`demo/src/forms.tsx`). A registry item would make it
+  `shadcn add <url>`.
 
 - **More schema types.** Intersections (shared fields plus a discriminated
   union), nested discriminated unions, `z.file()`, records.

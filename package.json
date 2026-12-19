@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "zodify-forms monorepo with Turbo",
-  "author": "Wojciech Król <wojciechkrol97@gmail.com>",
+  "author": "Wojciech Kr\u00f3l <wojciechkrol97@gmail.com>",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -12,7 +12,8 @@
   "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
   "workspaces": [
     "packages/*",
-    "examples"
+    "examples",
+    "demo"
   ],
   "scripts": {
     "build": "turbo run build",

@@ -6,6 +6,10 @@
     <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/packages/zodify-forms/zodify-forms.svg" alt="Logo" height="300" />
 </p>
 
+<p align="center">
+    <img src="https://raw.githubusercontent.com/paxcode-it/zodify-forms/main/docs/media/zodify-forms-demo.gif" alt="A Zod schema, the shadcn/ui form generated from it, and counters showing that typing renders only the field that is typed in" />
+</p>
+
 `zodify-forms` generates React forms from [Zod 4](https://zod.dev) schemas.
 Give it a schema and you get a working form: the right control for every
 field, validation and messages from the same schema, and typed values on
@@ -360,6 +364,26 @@ declare module 'zodify-forms' {
   }
 }
 ```
+
+### shadcn/ui
+
+[`demo/src/forms.tsx`](https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx)
+binds shadcn/ui components (Field, Input, Select, Checkbox, Switch,
+RadioGroup, Button) to `zodify-forms`. Copy the file into an app that uses
+shadcn/ui; the [demo](https://github.com/paxcode-it/zodify-forms/tree/main/demo)
+is the form in the animation above.
+
+## Renders
+
+A field renders when its own value or message changes. Typing in one field
+does not render the others, and focus and blur render nothing.
+
+The slots of `useForm` are memoized, so when the component that owns the
+form renders again, fields whose props did not change are left alone. Pass
+`only` and `except` inline if you like: they are compared by what they list.
+
+Submitting renders every field, because React Hook Form tells all of them
+that the form was submitted.
 
 ## Messages
 

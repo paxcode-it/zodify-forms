@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.svg"]
+    "includes": [
+      "**",
+      "!**/*.svg",
+      "!demo/src/components/ui",
+      "!demo/src/lib/utils.ts",
+      "!demo/src/index.css",
+      "!demo/components.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
