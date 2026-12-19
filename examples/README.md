@@ -22,6 +22,15 @@ renderer yourself. The last one uses [`zodify-forms`](../packages/zodify-forms),
 where that renderer is the library: the whole file is a schema and a few
 slots.
 
+## Reviewing an AI tool call
+
+Agent SDKs describe the input of a tool with a Zod schema.
+[`src/tool-approval/ToolApproval.tsx`](./src/tool-approval/ToolApproval.tsx)
+renders that schema as a form filled with the arguments a model proposed, so
+a person can correct them and approve or reject the call. The tool only runs
+with arguments that pass its own schema. The component is about 30 lines and
+works for any tool.
+
 ## How an example is built
 
 1. `describeSchema(schema)` returns the root field node.

@@ -376,6 +376,14 @@ export async function signUp(formData: FormData) {
 }
 ```
 
+## Examples
+
+- [A sign-up form](https://github.com/paxcode-it/zodify-forms/blob/main/examples/src/zodify-forms/SignUpForm.tsx)
+  with slots, conditional fields and array rows.
+- [Reviewing an AI tool call](https://github.com/paxcode-it/zodify-forms/blob/main/examples/src/tool-approval/ToolApproval.tsx):
+  a form generated from a tool's input schema, where a person corrects and
+  approves the arguments a model proposed.
+
 ## Exports
 
 - Components and hooks: `Form`, `useForm`, `createZodifyForms`.
