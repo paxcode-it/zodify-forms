@@ -58,10 +58,18 @@ const toState = (node: FieldNode, given: unknown): unknown => {
         : []
     case 'boolean':
       return value === true
-    case 'enum':
+    case 'enum': {
+      if (value !== undefined && value !== null) return value
+      if (!node.required) return undefined
+
       // A required <select> always shows an option, so the state starts on
-      // the first one.
-      return value ?? (node.required ? node.options[0]?.value : undefined)
+      // the first one. A yes/no choice starts on "no", like a checkbox.
+      const values = node.options.map(option => option.value)
+
+      return values.includes(false) && values.every(v => typeof v === 'boolean')
+        ? false
+        : values[0]
+    }
     default:
       return toText(node, value)
   }

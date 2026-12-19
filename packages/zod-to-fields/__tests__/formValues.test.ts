@@ -57,6 +57,19 @@ describe('formValues without values', () => {
     expect(state(z.array(z.string()).default(['x', 'y']))).toEqual(['x', 'y'])
   })
 
+  it('starts a yes/no union on no', () => {
+    const schema = z.discriminatedUnion('isCompany', [
+      z.object({ isCompany: z.literal(true), taxId: z.string() }),
+      z.object({ isCompany: z.literal(false) }),
+    ])
+
+    expect(formValues(schema)).toEqual({ isCompany: false })
+    expect(formValues(schema, { isCompany: true })).toEqual({
+      isCompany: true,
+      taxId: '',
+    })
+  })
+
   it('accepts a discriminated union as the root', () => {
     const schema = z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('a'), count: z.number() }),
