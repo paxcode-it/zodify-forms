@@ -1,6 +1,6 @@
 {
   "name": "zodify-forms",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Generate React forms from Zod 4 schemas with your own components: typed field slots, conditional fields, arrays and validation from one schema.",
   "type": "module",
   "author": "Wojciech Król <wojciechkrol97@gmail.com>",
@@ -51,7 +51,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "zod-to-fields": "^0.2.0"
+    "zod-to-fields": "^0.3.0"
   },
   "peerDependencies": {
     "react": ">=19",
