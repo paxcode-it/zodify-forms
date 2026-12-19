@@ -11,7 +11,7 @@ Type-safe form tooling built on [Zod](https://zod.dev) schemas.
 | Package                                     | Status                                                                                                | Description                                                                       |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | [`zod-to-fields`](./packages/zod-to-fields) | [![npm](https://img.shields.io/npm/v/zod-to-fields.svg)](https://www.npmjs.com/package/zod-to-fields) | Describes a Zod schema as a tree of form fields.                                  |
-| [`zodify-forms`](./packages/zodify-forms)   | Built and tested, not published yet                                                                   | React forms generated from Zod schemas, with typed slots and your own components. |
+| [`zodify-forms`](./packages/zodify-forms)   | [![npm](https://img.shields.io/npm/v/zodify-forms.svg)](https://www.npmjs.com/package/zodify-forms)   | React forms generated from Zod schemas, with typed slots and your own components. |
 
 ## Examples
 
