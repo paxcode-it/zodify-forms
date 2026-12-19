@@ -35,7 +35,7 @@ what was submitted, in the browser or on the server.
 
 - Field config lives in the schema, in Zod's own `.meta()`.
 - Conditional fields come from `z.discriminatedUnion()`.
-- No dependencies, about 3 kB gzipped, fully typed.
+- No dependencies, about 4 kB gzipped, fully typed.
 
 ## Install
 
@@ -115,6 +115,11 @@ these keys:
 | `placeholder` | `string`  | Passed through in `meta`.                            |
 | `hidden`      | `boolean` | `true` leaves the field out of the result.           |
 
+A hidden field has no node, so nothing is rendered for it, but its value is
+not lost: `formValues` and `parseFormValues` carry it from the record you
+edit to the parsed data. That makes it the place for an `id` or a version
+number. The parent node lists such keys in `hiddenKeys`.
+
 Every other key you set is passed through unchanged in `node.meta`, so you can
 carry your own options (for example `.meta({ component: 'textarea' })`).
 
@@ -142,12 +147,16 @@ Each kind adds its own properties:
 | --------- | ----------------------------------------------------- | ------------------------------------------------------------- |
 | `string`  | `z.string()`, `z.email()`, `z.url()`, `z.uuid()`, ... | `format?`, `minLength?`, `maxLength?`                         |
 | `number`  | `z.number()`, `z.int()`, `z.coerce.number()`          | `int`, `min?`, `max?` (inclusive limits only)                 |
-| `boolean` | `z.boolean()`                                         | none                                                          |
+| `boolean` | `z.boolean()`, `z.literal(true)`                      | none                                                          |
 | `date`    | `z.date()`, `z.iso.date()`, `z.iso.datetime()`        | `format`: `'date'` (a `Date`), `'iso-date'`, `'iso-datetime'` |
 | `enum`    | `z.enum()`, `z.literal()`, unions of literals         | `options: { label, value }[]`                                 |
-| `object`  | `z.object()`                                          | `fields: FieldNode[]`                                         |
+| `object`  | `z.object()`                                          | `fields: FieldNode[]`, `hiddenKeys?`                          |
 | `array`   | `z.array()`                                           | `element: FieldNode`, `minItems?`, `maxItems?`                |
 | `union`   | `z.discriminatedUnion()`                              | `discriminator: EnumNode`, `variants: { value, fields }[]`    |
+
+A literal of strings and numbers is an `enum`; `z.literal(true)` is a
+`boolean`, a checkbox that has to be checked. An `'iso-datetime'` node also
+has `precision` and `local` when they were given to `z.iso.datetime()`.
 
 Wrappers are looked through, so `z.string().optional()` is still a `string`
 node: `.optional()`, `.nullable()`, `.nullish()`, `.default()`, `.prefault()`,
@@ -211,6 +220,10 @@ The discriminator can be a string, number or boolean literal. A boolean one
 (`z.literal(true)` / `z.literal(false)`) is a natural fit for a checkbox that
 reveals more fields. The root schema itself may be a discriminated union.
 
+When the union is optional, so is its discriminator
+(`discriminator.required` is `false`): render an empty choice, and a form
+that leaves it on that choice submits no value for the union.
+
 ## Nested objects and arrays
 
 ```ts
@@ -267,19 +280,26 @@ parseFormValues(schema, { email: 'nope', age: '12', role: 'user' })
 
 What the state holds for each kind of field:
 
-| `kind`                     | State                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------- |
-| `string`, `number`, `date` | The text of the `<input>`: `''` when empty, `'30'` for 30.                      |
-| `boolean`                  | `true` or `false`.                                                              |
-| `enum`                     | The `value` of the selected option. A required enum starts on its first option. |
-| `object`                   | An object with the state of each field.                                         |
-| `array`                    | An array with the state of each item. Starts empty.                             |
-| `union`                    | An object with the discriminator and the fields of its variant.                 |
+| `kind`                     | State                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `string`, `number`, `date` | The text of the `<input>`: `''` when empty, `'30'` for 30.                                                 |
+| `boolean`                  | `true` or `false`.                                                                                         |
+| `enum`                     | The `value` of the selected option, or its text (`'2'` for 2). A required enum starts on its first option. |
+| `object`                   | An object with the state of each field.                                                                    |
+| `array`                    | An array with the state of each item. Starts empty.                                                        |
+| `union`                    | An object with the discriminator and the fields of its variant.                                            |
 
 Inputs keep text on purpose: a number field can hold `'1.'` while the user is
 still typing. `parseFormValues` converts on submit: an empty input becomes
 `undefined` (`null` for a nullable field), so optional fields can stay blank,
-and an optional object that was left untouched becomes `undefined` as a whole.
+and an optional object that was left untouched (empty, or still on its
+defaults and first options) becomes `undefined` as a whole.
+
+Dates follow the browser's inputs. A `z.date()` field is a calendar day: it
+is shown and read as a day in UTC, the way `input.valueAsDate` works, and
+the time of an existing `Date` is not kept. Use `z.iso.datetime()` for a
+moment in time: it is shown in local time and parsed back to an ISO string
+with the precision the schema asks for.
 
 A control that does not work with text, such as a slider or a date picker,
 may write the value itself (a number, a `Date`); values that are not text are
@@ -288,7 +308,14 @@ validated as they are.
 A required field that was left empty gets the message `Required` in place
 of Zod's "expected string, received undefined". Change it with a third
 argument, `parseFormValues(schema, state, { requiredMessage: '...' })`, or
-per field on the schema with `z.string({ error: '...' })`, which wins.
+per field on the schema with `z.string({ error: '...' })`, which wins. The
+message of `.min(1, '...')` is not used for an empty input, because an empty
+input is no value at all, not an empty string.
+
+A field with `.default()` cannot be submitted empty: Zod fills the default
+in. Defaults are read when a schema is first described, so
+`.default(() => new Date())` gives the same value for as long as the schema
+object lives.
 
 `data` is typed as the output of the schema. `errors` maps the dot path of
 each invalid field (`'tags.0.name'`) to its first message; issues of the form
@@ -333,7 +360,15 @@ async function signUp(formData: FormData) {
 }
 ```
 
-- A checkbox that is not in the data is `false`.
+- A checkbox that is not in the data is `false`. A hidden input with the
+  same name and `value="false"` in front of the checkbox works too, which is
+  how a checkbox in an array row keeps its place. A boolean discriminator
+  can be a checkbox as well.
+- Hidden fields are read from `<input type="hidden">` as text, so only
+  string fields can be carried this way.
+- Rows are numbered again in the order of their indexes: after posting
+  `tags.0` and `tags.2`, the errors of the second row are under `tags.1`.
+- A key that contains a dot cannot be addressed by name.
 - Options are matched by the text of their value, so `<option value="2">`
   gives the number `2` for a numeric enum, and `value="true"` the boolean
   `true` for a boolean discriminator.

@@ -95,6 +95,8 @@ type AnyFieldComponent = ComponentType<FieldProps<any, any>>
 interface ObjectLayoutProps {
   label: string
   description?: string | undefined
+  /** Message for the group as a whole, for example from `.refine()`. */
+  error?: string | undefined
   node: ObjectNode | UnionNode
   children: ReactNode
 }
@@ -106,6 +108,8 @@ interface ArrayRow {
   index: number
   /** The controls of the row. */
   children: ReactNode
+  /** Message for the row as a whole, for example from `.refine()`. */
+  error?: string | undefined
   remove: () => void
 }
 

@@ -99,7 +99,7 @@ describe('README: your own components', () => {
     )
   }
 
-  function RadioGroup({ field, id, label, node }: EnumFieldProps): ReactNode {
+  function RadioGroup({ field, label, node }: EnumFieldProps): ReactNode {
     return (
       <fieldset>
         <legend>{label}</legend>
@@ -107,7 +107,7 @@ describe('README: your own components', () => {
           <label key={String(option.value)}>
             <input
               type='radio'
-              name={id}
+              name={field.name}
               checked={field.value === option.value}
               onChange={() => field.onChange(option.value)}
             />

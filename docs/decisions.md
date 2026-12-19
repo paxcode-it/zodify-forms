@@ -4,6 +4,35 @@ Why things are the way they are. Newest first. Add an entry when a choice
 would otherwise be questioned later; change an entry only to mark it as
 replaced.
 
+## 2026-12-19: hidden fields keep their value
+
+`.meta({ hidden: true })` first meant "not part of the form at all", which
+dropped the value: a required hidden `id` made a form impossible to submit,
+and an optional one vanished on edit. Hidden now means "no control": the
+value is carried from the record to the parsed data. To really drop a field,
+`.omit()` it from the schema that the form uses.
+
+## 2026-12-19: a form always says why it did not submit
+
+A message that has no place on screen (a hidden field, a field the layout
+left out) is shown by `form.FormError` with the name of the field. The
+alternative, a submit button that does nothing, is the most common complaint
+about schema-driven forms.
+
+## 2026-12-19: `z.date()` is a calendar day in UTC
+
+`<input type="date">` has no time and no zone, and `input.valueAsDate` reads
+it as midnight UTC. `formValues` and `parseFormValues` follow that, so a
+round trip is stable in every time zone. The cost: the time of an existing
+`Date` is dropped, and a `Date` made from local midnight can show the day
+before east of UTC. A moment in time is `z.iso.datetime()`.
+
+## 2026-12-19: React Hook Form 7.88 is the minimum
+
+Checked by running the tests against older versions: before 7.88 a `root`
+message returned by a resolver is not kept, so form-level messages never
+show.
+
 ## 2026-12-19: `zodify-forms` validates through the core, not `@hookform/resolvers`
 
 React Hook Form holds the text state from `formValues`, and a small resolver

@@ -1,7 +1,12 @@
 import type * as z4 from 'zod/v4/core'
 
 import { describeSchema } from '@/describe/describeSchema'
-import type { FieldNode, ObjectNode, UnionNode } from '@/describe/types'
+import type {
+  EnumNode,
+  FieldNode,
+  ObjectNode,
+  UnionNode,
+} from '@/describe/types'
 import { toText } from '@/form/text'
 
 const roots = new WeakMap<z4.$ZodType, ObjectNode | UnionNode>()
@@ -24,23 +29,52 @@ const isSchema = (target: z4.$ZodType | FieldNode): target is z4.$ZodType =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** The fields of an object or of a union variant. */
+type Group = Pick<ObjectNode, 'fields' | 'hiddenKeys'>
+
+/**
+ * The option of an enum for a value of the form state. A `<select>` and a
+ * radio input write the text of the value, so `'2'` selects the number 2.
+ */
+const optionValue = (node: EnumNode, state: unknown): unknown => {
+  const values = node.options.map(option => option.value)
+
+  if (values.includes(state as never)) return state
+  if (typeof state !== 'string') return state ?? undefined
+  if (state === '') return undefined
+
+  const match = values.find(value => String(value) === state)
+
+  return match === undefined ? state : match
+}
+
 const fieldsState = (
-  fields: FieldNode[],
+  group: Group,
   values: unknown
 ): Record<string, unknown> => {
   const record = isRecord(values) ? values : {}
+  const state: Record<string, unknown> = {}
 
-  return Object.fromEntries(
-    fields.map(field => [field.key, toState(field, record[field.key])])
-  )
+  // Hidden fields have no control. Their values travel with the state, so
+  // that they are still there when the form is submitted.
+  for (const key of group.hiddenKeys ?? []) {
+    if (record[key] !== undefined) state[key] = record[key]
+  }
+
+  for (const field of group.fields) {
+    state[field.key] = toState(field, record[field.key])
+  }
+
+  return state
 }
 
 const toState = (node: FieldNode, given: unknown): unknown => {
-  const value = given ?? node.defaultValue
+  // Only a missing value gets the default: `null` was chosen on purpose.
+  const value = given === undefined ? node.defaultValue : given
 
   switch (node.kind) {
     case 'object':
-      return fieldsState(node.fields, value)
+      return fieldsState(node, value)
     case 'union': {
       const { discriminator, variants } = node
       const record = isRecord(value) ? value : {}
@@ -49,7 +83,7 @@ const toState = (node: FieldNode, given: unknown): unknown => {
 
       return {
         [discriminator.key]: selected,
-        ...fieldsState(variant?.fields ?? [], record),
+        ...fieldsState(variant ?? { fields: [] }, record),
       }
     }
     case 'array':
@@ -59,7 +93,7 @@ const toState = (node: FieldNode, given: unknown): unknown => {
     case 'boolean':
       return value === true
     case 'enum': {
-      if (value !== undefined && value !== null) return value
+      if (value !== undefined && value !== null) return optionValue(node, value)
       if (!node.required) return undefined
 
       // A required <select> always shows an option, so the state starts on
@@ -115,4 +149,5 @@ function formValues(
   return toState(isSchema(target) ? rootOf(target) : target, values)
 }
 
-export { formValues, isRecord, rootOf }
+export type { Group }
+export { formValues, isRecord, optionValue, rootOf, toState }

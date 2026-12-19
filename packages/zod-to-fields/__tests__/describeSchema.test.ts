@@ -518,7 +518,20 @@ describe('hidden fields', () => {
       ])
     )
 
-    expect(root.variants).toEqual([{ value: 'a', fields: [] }])
+    expect(root.variants).toEqual([
+      { value: 'a', fields: [], hiddenKeys: ['secret'] },
+    ])
+  })
+
+  it('lists the keys of hidden fields, so their values can be carried', () => {
+    const root = describeSchema(
+      z.object({ id: z.bigint().meta({ hidden: true }), name: z.string() })
+    )
+
+    expect(root.hiddenKeys).toEqual(['id'])
+    expect(describeSchema(z.object({ name: z.string() }))).not.toHaveProperty(
+      'hiddenKeys'
+    )
   })
 })
 

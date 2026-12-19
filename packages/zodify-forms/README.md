@@ -28,7 +28,7 @@ components, and lay it out by hand where you need to.
 npm install zodify-forms react-hook-form zod
 ```
 
-Requires React 19, React Hook Form 7.55 or newer and Zod 4.
+Requires React 19, React Hook Form 7.88 or newer and Zod 4.
 
 ## Quick start
 
@@ -108,7 +108,10 @@ const schema = z.object({
 | `description` | Help text under the control. `.describe('...')` sets the same.        |
 | `placeholder` | Placeholder of the control.                                           |
 | `component`   | Name of a registered component to render the field with.              |
-| `hidden`      | `true` leaves the field out of the form.                              |
+| `hidden`      | `true` leaves the field out of the form and keeps its value.          |
+
+A hidden field has no control, but its value travels with the form: pass the
+record in `defaultValues`, and `onSubmit` gets `internalId` back unchanged.
 
 ## Laying a form out yourself
 
@@ -140,7 +143,7 @@ export function Profile() {
 | `form.Root`      | The `<form>`. Takes `onSubmit` and any `<form>` attribute.              |
 | `form.Field`     | One field by `name`. For an object, array or union: the whole group.    |
 | `form.Fields`    | Every top-level field, or those picked with `only` / `except`.          |
-| `form.FormError` | The message for the form as a whole (for example from `.refine()`).     |
+| `form.FormError` | The message for the form as a whole (see below).                        |
 | `form.Submit`    | The submit button, disabled while `onSubmit` runs.                      |
 | `form.reset()`   | Back to the starting values; `form.reset(values)` starts from new ones. |
 | `form.rhf`       | The React Hook Form instance (`watch`, `setValue`, `formState`, ...).   |
@@ -150,6 +153,20 @@ export function Profile() {
 
 `form.Field` accepts `label`, `description`, `placeholder` and `component` to
 override the schema's metadata for that one place.
+
+Where messages appear:
+
+- A field shows its own message.
+- A group, an array and a row show the message of a `.refine()` on them,
+  next to the messages of the fields inside.
+- `form.FormError` shows the message of a `.refine()` on the whole schema.
+  It also names a field that is invalid but not on screen, such as
+  `Email: Required` for a field you did not place, so always render it: a
+  form never refuses to submit without saying why.
+
+`defaultValues` are read once, when the form is first rendered. When the
+record arrives later, call `form.reset(record)`. To show a different form in
+the same place, give the component another `key`.
 
 ## Conditional fields
 
@@ -233,7 +250,7 @@ function TextField({
   )
 }
 
-function RadioGroup({ field, id, label, node }: EnumFieldProps) {
+function RadioGroup({ field, label, node }: EnumFieldProps) {
   return (
     <fieldset>
       <legend>{label}</legend>
@@ -241,7 +258,7 @@ function RadioGroup({ field, id, label, node }: EnumFieldProps) {
         <label key={String(option.value)}>
           <input
             type='radio'
-            name={id}
+            name={field.name}
             checked={field.value === option.value}
             onChange={() => field.onChange(option.value)}
           />
@@ -316,7 +333,7 @@ The parts around fields can be replaced too:
 ```tsx
 createZodifyForms({
   layout: {
-    object: Section, // ObjectLayoutProps: label, description, children
+    object: Section, // ObjectLayoutProps: label, description, error, children
     array: RowList, // ArrayLayoutProps: label, rows, append, error
     submit: SaveButton, // SubmitLayoutProps: children, submitting
     formError: Banner, // FormErrorLayoutProps: message
@@ -325,7 +342,11 @@ createZodifyForms({
 ```
 
 Each row of `ArrayLayoutProps['rows']` has `key`, `index`, `children` (the
-controls of the row) and `remove()`.
+controls of the row), `error` (the message of the row as a whole) and
+`remove()`.
+
+A field cannot be named `root`: React Hook Form keeps the message of a group
+under that name.
 
 The built-in sets are exported as `htmlComponents` and `htmlLayout`, to wrap
 or extend.

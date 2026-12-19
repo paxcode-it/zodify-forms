@@ -2,7 +2,13 @@ import type * as z4 from 'zod/v4/core'
 import { safeParse } from 'zod/v4/core'
 
 import type { EnumNode, FieldNode } from '@/describe/types'
-import { isRecord, rootOf } from '@/form/formValues'
+import {
+  type Group,
+  isRecord,
+  optionValue,
+  rootOf,
+  toState,
+} from '@/form/formValues'
 import { fromText } from '@/form/text'
 
 /** What `parseFormValues` and `parseFormData` return. */
@@ -48,15 +54,38 @@ const isBlank = (value: unknown): boolean => {
   return false
 }
 
+/** The same values, whatever the order of keys. Dates compare by time. */
+const isSame = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => isSame(item, b[i]))
+  }
+
+  if (!isRecord(a) || !isRecord(b)) return false
+
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
+    isSame(a[key], b[key])
+  )
+}
+
 const fieldsFromState = (
-  fields: FieldNode[],
+  group: Group,
   state: unknown
 ): Record<string, unknown> => {
   const record = isRecord(state) ? state : {}
+  const values: Record<string, unknown> = {}
 
-  return Object.fromEntries(
-    fields.map(field => [field.key, fromState(field, record[field.key])])
-  )
+  for (const key of group.hiddenKeys ?? []) {
+    if (record[key] !== undefined) values[key] = record[key]
+  }
+
+  for (const field of group.fields) {
+    values[field.key] = fromState(field, record[field.key])
+  }
+
+  return values
 }
 
 /** Converts form state (see `formValues`) into the values to validate. */
@@ -65,20 +94,35 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
 
   switch (node.kind) {
     case 'object': {
-      const value = fieldsFromState(node.fields, state)
+      const value = fieldsFromState(node, state)
+
+      if (node.required || isBlank(value)) return node.required ? value : empty
 
       // An optional group that was left untouched is "no value", not an
-      // object with missing fields.
-      return !node.required && isBlank(value) ? empty : value
+      // object with missing fields. Untouched means empty, or still as
+      // `formValues` made it: on its defaults and first options.
+      const untouched = fieldsFromState(
+        node,
+        toState({ ...node, defaultValue: undefined }, undefined)
+      )
+
+      return isSame(value, untouched) ? empty : value
     }
     case 'union': {
-      const { key } = node.discriminator
-      const selected = isRecord(state) ? state[key] : undefined
-      const variant = node.variants.find(({ value }) => value === selected)
+      const { discriminator, variants } = node
+      const selected = optionValue(
+        discriminator,
+        isRecord(state) ? state[discriminator.key] : undefined
+      )
+
+      // No variant was chosen, which an optional union allows.
+      if (selected === undefined && !node.required) return empty
+
+      const variant = variants.find(({ value }) => value === selected)
 
       return {
-        [key]: selected,
-        ...fieldsFromState(variant?.fields ?? [], state),
+        [discriminator.key]: selected,
+        ...fieldsFromState(variant ?? { fields: [] }, state),
       }
     }
     case 'array':
@@ -88,7 +132,7 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
     case 'boolean':
       return state === true
     case 'enum':
-      return state ?? empty
+      return optionValue(node, state) ?? empty
     default:
       if (state === undefined || state === null) return empty
 
@@ -98,27 +142,33 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
   }
 }
 
-const NOT_CHECKED = new Set(['false', '0', 'off'])
+const NOT_CHECKED = new Set(['', 'false', '0', 'off'])
 
-/** The option whose value is written as `text`, or the text when none is. */
-const optionFor = (node: EnumNode, text: unknown): unknown => {
-  if (typeof text !== 'string' || text === '') return undefined
+/**
+ * Whether a checkbox was checked. An unchecked checkbox is not submitted at
+ * all, and a hidden input with the same name in front of it (`value="false"`)
+ * is a common way to submit it anyway, so any checked entry counts.
+ */
+const isChecked = (entries: unknown[]): boolean =>
+  entries.some(entry => !NOT_CHECKED.has(String(entry)))
 
-  const option = node.options.find(({ value }) => String(value) === text)
+const isYesNo = (node: EnumNode): boolean =>
+  node.options.every(({ value }) => typeof value === 'boolean')
 
-  return option ? option.value : text
-}
+/** State of a field from the entries submitted under its name. */
+const entryState = (node: FieldNode, entries: unknown[]): unknown => {
+  if (node.kind === 'boolean') return isChecked(entries)
 
-/** State of a field that has a single entry in the submitted data. */
-const entryState = (node: FieldNode, entry: unknown): unknown => {
-  if (node.kind === 'boolean') {
-    // An unchecked checkbox is not submitted at all.
-    return (
-      entry !== null && entry !== undefined && !NOT_CHECKED.has(String(entry))
-    )
+  const entry = entries[0]
+
+  if (node.kind === 'enum') {
+    // A yes/no choice can be a checkbox as well as a pair of radio inputs.
+    if (isYesNo(node) && (node.required || entries.length > 0)) {
+      return isChecked(entries)
+    }
+
+    return optionValue(node, typeof entry === 'string' ? entry : undefined)
   }
-
-  if (node.kind === 'enum') return optionFor(node, entry)
 
   // Files and missing entries have no text.
   return typeof entry === 'string' ? entry : ''
@@ -146,28 +196,37 @@ const readState = (
   data: FormDataLike,
   path: string
 ): unknown => {
-  const readFields = (fields: FieldNode[]): Record<string, unknown> =>
-    Object.fromEntries(
-      fields.map(field => [
-        field.key,
-        readState(field, data, childPath(path, field.key)),
-      ])
-    )
+  const readFields = (group: Group): Record<string, unknown> => {
+    const state: Record<string, unknown> = {}
+
+    // Posted as `<input type="hidden">`, so only text arrives.
+    for (const key of group.hiddenKeys ?? []) {
+      const entry = data.get(childPath(path, key))
+
+      if (typeof entry === 'string') state[key] = entry
+    }
+
+    for (const field of group.fields) {
+      state[field.key] = readState(field, data, childPath(path, field.key))
+    }
+
+    return state
+  }
 
   switch (node.kind) {
     case 'object':
-      return readFields(node.fields)
+      return readFields(node)
     case 'union': {
       const { discriminator, variants } = node
       const selected = entryState(
         discriminator,
-        data.get(childPath(path, discriminator.key))
+        data.getAll(childPath(path, discriminator.key))
       )
       const variant = variants.find(({ value }) => value === selected)
 
       return {
         [discriminator.key]: selected,
-        ...readFields(variant?.fields ?? []),
+        ...readFields(variant ?? { fields: [] }),
       }
     }
     case 'array': {
@@ -175,7 +234,7 @@ const readState = (
       const repeated = data.getAll(path)
 
       if (repeated.length > 0) {
-        return repeated.map(entry => entryState(node.element, entry))
+        return repeated.map(entry => entryState(node.element, [entry]))
       }
 
       return rowIndexes(data, path).map(index =>
@@ -183,7 +242,7 @@ const readState = (
       )
     }
     default:
-      return entryState(node, data.get(path))
+      return entryState(node, data.getAll(path))
   }
 }
 
@@ -192,7 +251,9 @@ const validate = <Schema extends z4.$ZodType>(
   state: unknown,
   { requiredMessage = 'Required' }: ParseFormOptions = {}
 ): FormResult<z4.output<Schema>> => {
-  const result = safeParse(schema, fromState(rootOf(schema), state), {
+  // The form as a whole is always there, even for `schema.optional()`.
+  const root = { ...rootOf(schema), required: true }
+  const result = safeParse(schema, fromState(root, state), {
     // Zod describes a missing value as "expected string, received
     // undefined", which is not what a person filling in a form should read.
     error: issue => (issue.input === undefined ? requiredMessage : undefined),

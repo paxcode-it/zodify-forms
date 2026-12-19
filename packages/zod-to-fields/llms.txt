@@ -17,7 +17,7 @@ Every node has: `kind`, `key`, `path` (dot path, `*` for array items: `tags.*.na
 | `string` | `z.string()`, `z.email()`, `z.url()`, ... | `format?`, `minLength?`, `maxLength?` |
 | `number` | `z.number()`, `z.int()`, `z.coerce.number()` | `int`, `min?`, `max?` |
 | `boolean` | `z.boolean()` | |
-| `date` | `z.date()`, `z.iso.date()`, `z.iso.datetime()` | `format`: `'date'`, `'iso-date'`, `'iso-datetime'` |
+| `date` | `z.date()`, `z.iso.date()`, `z.iso.datetime()` | `format`: `'date'`, `'iso-date'`, `'iso-datetime'` (plus `precision?`, `local?`) |
 | `enum` | `z.enum()`, `z.literal()`, unions of literals | `options: { label, value }[]` |
 | `object` | `z.object()` | `fields: FieldNode[]` |
 | `array` | `z.array()` | `element: FieldNode`, `minItems?`, `maxItems?` |
@@ -33,15 +33,19 @@ Also accepts a node: `formValues(arrayNode.element)` is a new array row, `formVa
 
 ### parseFormValues(schema, state)
 
-Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`. An empty required field gets `'Required'`; change it with a third argument `{ requiredMessage }` or with `z.string({ error: '...' })` on the schema.
+Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`. An empty required field gets `'Required'`; change it with a third argument `{ requiredMessage }` or with `z.string({ error: '...' })` on the schema (the message of `.min(1, '...')` is not used for an empty input). An optional object that was left untouched and an optional union with no variant chosen become `undefined`.
 
 ### parseFormData(schema, formData)
 
-The same for a submitted `FormData` or `URLSearchParams` (server actions, route handlers). Controls must be named with the dot path of their field: `email`, `address.city`, `tags.0.name`. A checkbox that is absent is `false`. Options are matched by the text of their value.
+The same for a submitted `FormData` or `URLSearchParams` (server actions, route handlers). Controls must be named with the dot path of their field: `email`, `address.city`, `tags.0.name`. A checkbox that is absent is `false` (a hidden input with the same name and `value="false"` in front of it is fine). Options are matched by the text of their value. Hidden fields are read as text from `<input type="hidden">`.
 
 ## How to use it well
 
 - Configure fields in the schema with Zod's own `.meta({ label, description, placeholder, hidden })`. Other keys pass through in `node.meta`.
+- Use `.meta({ hidden: true })` for values the user does not edit, such as an `id`: the field has no node, and `formValues` and `parseFormValues` carry its value from the record to the parsed data. The parent node lists these keys in `hiddenKeys`.
+- `z.literal(true)` is a `boolean` node: a checkbox that has to be checked ("I agree").
+- An optional `z.discriminatedUnion()` has a discriminator with `required: false`: render an empty choice for "none".
+- `z.date()` is a calendar day in UTC (the time of an existing `Date` is dropped). Use `z.iso.datetime()` for a moment in time.
 - Model conditional fields as `z.discriminatedUnion()`. Do not add `visibleWhen`-style predicates; the union already says which fields apply and validates them.
 - Render with a `switch (node.kind)`. TypeScript narrows the node in each case.
 - Keep one state object from `formValues(schema)`, write user input into it as text, and call `parseFormValues(schema, state)` on submit. Do not convert numbers or dates yourself.

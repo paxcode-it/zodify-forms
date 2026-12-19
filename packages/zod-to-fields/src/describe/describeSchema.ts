@@ -3,6 +3,7 @@ import { globalRegistry } from 'zod/v4/core'
 
 import type {
   ArrayNode,
+  DateNode,
   EnumNode,
   FieldMeta,
   FieldNode,
@@ -110,15 +111,24 @@ const describeBase = (chain: z4.$ZodType[], position: Position): NodeBase => {
 
 const describeString = (base: NodeBase, schema: z4.$ZodString): FieldNode => {
   const checks = checkDefs(schema)
-  const format =
-    (schema._zod.def as z4.$ZodStringFormatDef).format ??
-    (checks.find(check => check.check === 'string_format')?.format as
-      | string
-      | undefined)
-
+  const formatDef = [
+    schema._zod.def as unknown as Record<string, unknown>,
+    ...checks.filter(check => check.check === 'string_format'),
+  ].find(def => typeof def.format === 'string')
+  const format = formatDef?.format as string | undefined
   const dateFormat = format ? DATE_FORMATS[format] : undefined
 
-  if (dateFormat) return { ...base, kind: 'date', format: dateFormat }
+  if (dateFormat) {
+    const node: DateNode = { ...base, kind: 'date', format: dateFormat }
+
+    if (typeof formatDef?.precision === 'number') {
+      node.precision = formatDef.precision
+    }
+
+    if (formatDef?.local === true) node.local = true
+
+    return node
+  }
 
   const node: StringNode = { ...base, kind: 'string' }
 
@@ -178,19 +188,13 @@ const enumOptions = (entries: z4.util.EnumLike): FieldOption[] => {
     .map(([name, value]) => toOption(value, name))
 }
 
-/** Options of a schema that only accepts string and number literals. */
-const literalOptions = (schema: z4.$ZodType): FieldOption[] | undefined => {
-  const values = [...(schema._zod.values ?? [])]
-  const supported = values.filter(
-    value => typeof value === 'string' || typeof value === 'number'
-  )
+const isOptionValue = (value: unknown): value is string | number =>
+  typeof value === 'string' || typeof value === 'number'
 
-  if (values.length === 0 || supported.length !== values.length) {
-    return undefined
-  }
-
-  return supported.map(value => toOption(value))
-}
+/** The values a schema of literals accepts, when it accepts nothing else. */
+const literalValues = (schema: z4.$ZodType): unknown[] => [
+  ...(schema._zod.values ?? []),
+]
 
 const describeEnum = (base: NodeBase, options: FieldOption[]): EnumNode => ({
   ...base,
@@ -198,13 +202,17 @@ const describeEnum = (base: NodeBase, options: FieldOption[]): EnumNode => ({
   options,
 })
 
+/** The fields of an object, and the keys of the ones that are hidden. */
+type Described = Pick<ObjectNode, 'fields' | 'hiddenKeys'>
+
 const describeFields = (
   shape: z4.$ZodShape,
   parentPath: string,
   ancestors: z4.$ZodType[],
   skipKey?: string
-): FieldNode[] => {
+): Described => {
   const fields: FieldNode[] = []
+  const hiddenKeys: string[] = []
 
   for (const [key, schema] of Object.entries(shape)) {
     if (key === skipKey) continue
@@ -212,7 +220,10 @@ const describeFields = (
     const chain = unwrapChain(schema)
 
     // Checked before the type, so hiding also works for unsupported types.
-    if (mergeMeta(chain).hidden === true) continue
+    if (mergeMeta(chain).hidden === true) {
+      hiddenKeys.push(key)
+      continue
+    }
 
     fields.push(
       describeChain(chain, {
@@ -224,7 +235,7 @@ const describeFields = (
     )
   }
 
-  return fields
+  return hiddenKeys.length > 0 ? { fields, hiddenKeys } : { fields }
 }
 
 const describeArray = (
@@ -285,7 +296,7 @@ const describeUnion = (
 
     const { shape } = (object as z4.$ZodObject)._zod.def
     const discriminatorSchema = shape[discriminator] as z4.$ZodType
-    const fields = describeFields(shape, base.path, ancestors, discriminator)
+    const described = describeFields(shape, base.path, ancestors, discriminator)
 
     discriminatorMeta.push(mergeMeta(unwrapChain(discriminatorSchema)))
 
@@ -296,7 +307,7 @@ const describeUnion = (
         )
       }
 
-      variants.push({ value: value as UnionVariant['value'], fields })
+      variants.push({ value: value as UnionVariant['value'], ...described })
     }
   }
 
@@ -311,7 +322,8 @@ const describeUnion = (
       key: discriminator,
       path: discriminatorPath,
       label: labelFrom(meta, discriminator),
-      required: true,
+      // An optional union can be left out by choosing no variant.
+      required: base.required,
       nullable: false,
       meta,
       options: variants.map(({ value }) => toOption(value)),
@@ -358,21 +370,36 @@ const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
       return {
         ...base,
         kind: 'object',
-        fields: describeFields(
-          (inner as z4.$ZodObject)._zod.def.shape,
-          base.path,
-          [...position.ancestors, inner]
-        ),
+        ...describeFields((inner as z4.$ZodObject)._zod.def.shape, base.path, [
+          ...position.ancestors,
+          inner,
+        ]),
       }
     case 'array':
       return describeArray(base, inner as z4.$ZodArray, position)
     default: {
-      const options = literalOptions(inner)
+      const values = literalValues(inner)
 
-      if (options) return describeEnum(base, options)
+      if (values.length > 0 && values.every(isOptionValue)) {
+        return describeEnum(
+          base,
+          values.map(value => toOption(value))
+        )
+      }
+
+      // `z.literal(true)` is a checkbox that has to be checked.
+      if (values.length > 0 && values.every(v => typeof v === 'boolean')) {
+        return { ...base, kind: 'boolean' }
+      }
 
       if (isDiscriminatedUnion(inner)) {
         return describeUnion(base, inner, position)
+      }
+
+      if (inner._zod.def.type === 'literal') {
+        throw new Error(
+          `Unsupported literal at "${position.path}": its values have to be all strings and numbers, or all booleans. ${HIDE_HINT}`
+        )
       }
 
       throw unsupportedError(inner._zod.def.type, position.path)

@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useEffect, useId } from 'react'
 import {
   type FieldValues,
   get,
@@ -35,6 +35,8 @@ type Instance = {
   rhf: UseFormReturn<FieldValues>
   components: Record<string, AnyFieldComponent>
   layout: LayoutComponents
+  /** Paths that are on screen right now, with how many views show each. */
+  shown: Map<string, number>
 }
 
 type Overrides = FieldOverrides<string>
@@ -88,6 +90,41 @@ const messageAt = (errors: unknown, path: string): string | undefined => {
   return typeof message === 'string' ? message : undefined
 }
 
+/**
+ * Tells the resolver that the messages of `path` have a place on screen.
+ * Messages of every other path go to the form as a whole.
+ */
+const useShown = ({ shown }: Instance, path: string): void => {
+  useEffect(() => {
+    shown.set(path, (shown.get(path) ?? 0) + 1)
+
+    return () => {
+      const left = (shown.get(path) ?? 1) - 1
+
+      if (left > 0) shown.set(path, left)
+      else shown.delete(path)
+    }
+  }, [shown, path])
+}
+
+/**
+ * Validates a group again when its values change while it shows a message
+ * of its own. React Hook Form only does that for single fields and arrays.
+ */
+const useRevalidation = (
+  instance: Instance,
+  path: string,
+  active: boolean
+): void => {
+  const { control, trigger } = instance.rhf
+  const value = useWatch({ control, name: path, disabled: !active })
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the values of the group change
+  useEffect(() => {
+    if (active) void trigger(path)
+  }, [value])
+}
+
 /** The value in a change: taken from the event of a native control. */
 const changedValue = (change: unknown): unknown => {
   const target = (change as { target?: unknown } | null)?.target
@@ -139,6 +176,8 @@ function LeafView(
   })
   const Component = componentFor(props, node.kind)
 
+  useShown(instance, path)
+
   const value =
     node.kind === 'boolean'
       ? field.value === true
@@ -180,6 +219,8 @@ function MultiselectView(props: ViewProps<ArrayNode>): ReactNode {
   const { errors } = useFormState({ control: instance.rhf.control, name: path })
   const Component = componentFor(props, 'multiselect')
   const element = node.element as EnumNode
+
+  useShown(instance, path)
 
   const onChange = (change: unknown): void => {
     const changed = changedValue(change)
@@ -224,6 +265,8 @@ function ItemView(
   const Component = componentFor(props, node.kind)
   const { label, ...rest } = texts(node, props.overrides)
 
+  useShown(instance, path)
+
   const value =
     node.kind === 'boolean'
       ? props.value === true
@@ -264,6 +307,8 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
   const items: unknown[] = Array.isArray(field.value) ? field.value : []
   const element = node.element as LeafNode
   const Layout = instance.layout.array
+
+  useShown(instance, path)
 
   const rows: ArrayRow[] = items.map((item, index) => ({
     // Items have no identity besides their position.
@@ -310,14 +355,25 @@ function RowArrayView(props: ViewProps<ArrayNode>): ReactNode {
     key: row.id,
     index,
     remove: () => remove(index),
+    error: messageAt(errors, `${joinPath(path, index)}.root`),
     children: (
-      <Contents
-        instance={instance}
-        node={node.element as ObjectNode | UnionNode}
-        path={joinPath(path, index)}
-      />
+      <>
+        <Shown instance={instance} path={joinPath(path, index)} />
+        <Contents
+          instance={instance}
+          node={node.element as ObjectNode | UnionNode}
+          path={joinPath(path, index)}
+        />
+      </>
     ),
   }))
+
+  useShown(instance, path)
+  useRevalidation(
+    instance,
+    path,
+    rows.some(row => row.error !== undefined)
+  )
 
   return (
     <Layout
@@ -328,6 +384,13 @@ function RowArrayView(props: ViewProps<ArrayNode>): ReactNode {
       append={() => append(formValues(node.element) as FieldValues)}
     />
   )
+}
+
+/** Marks a path as shown for as long as it is rendered. */
+function Shown(props: { instance: Instance; path: string }): ReactNode {
+  useShown(props.instance, props.path)
+
+  return null
 }
 
 type Filter = (key: string) => boolean
@@ -352,10 +415,11 @@ function DiscriminatorView(
       path={joinPath(path, discriminator.key)}
       overrides={props.overrides}
       // Choosing a variant replaces the whole value of the union, so fields
-      // of the previous variant start fresh.
-      onChoose={next =>
+      // of the previous variant start fresh, without its messages.
+      onChoose={next => {
         writeAt(instance, path, formValues(node, { [discriminator.key]: next }))
-      }
+        instance.rhf.clearErrors(path || undefined)
+      }}
     />
   )
 }
@@ -421,21 +485,38 @@ function Contents(
     ))
 }
 
+/** A nested object or union, inside the layout component for groups. */
+function GroupView(props: ViewProps<ObjectNode | UnionNode>): ReactNode {
+  const { instance, node, path, overrides } = props
+  const { errors } = useFormState({ control: instance.rhf.control, name: path })
+  const error = messageAt(errors, `${path}.root`)
+  const Layout = instance.layout.object
+
+  useShown(instance, path)
+  useRevalidation(instance, path, error !== undefined)
+
+  return (
+    <Layout {...texts(node, overrides)} error={error} node={node}>
+      <Contents instance={instance} node={node} path={path} />
+    </Layout>
+  )
+}
+
 /** Renders any field node with the form's components. */
 function NodeView(props: ViewProps): ReactNode {
   const { instance, node, path, overrides } = props
 
   switch (node.kind) {
     case 'object':
-    case 'union': {
-      const Layout = instance.layout.object
-
+    case 'union':
       return (
-        <Layout {...texts(node, overrides)} node={node}>
-          <Contents instance={instance} node={node} path={path} />
-        </Layout>
+        <GroupView
+          instance={instance}
+          node={node}
+          path={path}
+          overrides={overrides}
+        />
       )
-    }
     case 'array': {
       const { kind } = node.element
       const View =
