@@ -11,7 +11,7 @@ A monorepo for form tooling built on Zod 4 schemas.
 | Path                     | What                                                                    | Published            |
 | ------------------------ | ----------------------------------------------------------------------- | -------------------- |
 | `packages/zod-to-fields` | Framework-agnostic core: schema to field nodes, form state, parsing.    | npm, `zod-to-fields` |
-| `packages/zodify-forms`  | React layer: generated forms, typed slots, your components.             | not yet (private)    |
+| `packages/zodify-forms`  | React layer: generated forms, typed slots, your components.             | npm, `zodify-forms`  |
 | `examples`               | One schema rendered in React, Vue, Svelte and with `zodify-forms`.      | no                   |
 | `docs`                   | Architecture, decisions, releasing, roadmap. Start at `docs/README.md`. | no                   |
 
