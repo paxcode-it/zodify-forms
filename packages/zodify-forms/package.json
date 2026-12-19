@@ -1,8 +1,8 @@
 {
-  "name": "@paxcode-it/zodify-forms",
+  "name": "zodify-forms",
   "private": true,
   "version": "0.0.0",
-  "description": "Turn your Zod schemas into configurable field arrays for easy integration with HTML, React, Vue, and more.",
+  "description": "Generate React forms from Zod 4 schemas with your own components: typed field slots, conditional fields, arrays and validation from one schema.",
   "type": "module",
   "author": "Wojciech Król <wojciechkrol97@gmail.com>",
   "license": "MIT",
@@ -12,6 +12,12 @@
     "directory": "packages/zodify-forms"
   },
   "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -24,28 +30,45 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "llms.txt"
   ],
   "keywords": [
-    "dynamic-fields",
-    "field-generator",
-    "fields",
+    "dynamic-forms",
+    "form",
+    "form-builder",
+    "form-generator",
+    "headless",
     "react",
-    "schema",
-    "type-safe",
+    "react-hook-form",
+    "schema-to-form",
     "typescript",
-    "validation",
-    "zod"
+    "zod",
+    "zod4"
   ],
-  "peerDependencies": {
-    "zod": "^3.25.0 || ^4.0.0"
-  },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p __tests__",
     "test": "bun test"
   },
+  "dependencies": {
+    "zod-to-fields": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-hook-form": "^7.55.0",
+    "zod": "^3.25.0 || ^4.0.0"
+  },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.94.0",
     "zod": "^4.6.7"
   }
 }
