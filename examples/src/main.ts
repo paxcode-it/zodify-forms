@@ -6,6 +6,7 @@ import { SchemaForm as ReactSchemaForm } from './react/SchemaForm'
 import { signupSchema } from './schema'
 import SvelteSchemaForm from './svelte/SchemaForm.svelte'
 import VueSchemaForm from './vue/SchemaForm.vue'
+import { SignUpForm } from './zodify-forms/SignUpForm'
 import './style.css'
 
 const element = (id: string): HTMLElement => {
@@ -28,6 +29,10 @@ createRoot(element('react')).render(
     schema: signupSchema,
     onSubmit: show('React'),
   })
+)
+
+createRoot(element('zodify-forms')).render(
+  createElement(SignUpForm, { onSubmit: show('zodify-forms') })
 )
 
 createApp(VueSchemaForm, {

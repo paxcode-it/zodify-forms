@@ -213,6 +213,31 @@ describe('createZodifyForms', () => {
     )
   })
 
+  it('says Required for an empty required field, or what you set', async () => {
+    const schema = z.object({ name: z.string() })
+    const polish = createZodifyForms({
+      requiredMessage: 'To pole jest wymagane',
+    })
+    const user = userEvent.setup()
+
+    const first = render(<forms.Form schema={schema} onSubmit={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('Required')
+    )
+
+    first.unmount()
+    render(<polish.Form schema={schema} onSubmit={() => {}} />)
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'To pole jest wymagane'
+      )
+    )
+  })
+
   it('rejects an array of arrays with a clear message', () => {
     const error = spyOn(console, 'error').mockImplementation(() => {})
     const schema = z.object({ grid: z.array(z.array(z.number())) })

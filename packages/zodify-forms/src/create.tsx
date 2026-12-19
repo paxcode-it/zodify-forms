@@ -186,6 +186,11 @@ interface ZodifyFormsOptions<Extra extends Record<string, AnyFieldComponent>> {
   components?: Partial<FieldComponents> & Extra
   /** The components around fields. Parts you leave out use plain HTML. */
   layout?: Partial<LayoutComponents>
+  /**
+   * Message for a required field that was left empty. Default: `'Required'`.
+   * A message set on the schema (`z.string({ error: '...' })`) wins.
+   */
+  requiredMessage?: string
 }
 
 /**
@@ -234,7 +239,11 @@ const createZodifyForms = <
     }, [schema])
     // The schema and its description can change between renders; the
     // resolver and the slots read them from here.
-    const [source] = useState(() => ({ schema: schema as z4.$ZodType, root }))
+    const [source] = useState(() => ({
+      schema: schema as z4.$ZodType,
+      root,
+      requiredMessage: options.requiredMessage,
+    }))
 
     source.schema = schema
     source.root = root

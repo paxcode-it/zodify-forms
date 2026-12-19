@@ -285,6 +285,11 @@ A control that does not work with text, such as a slider or a date picker,
 may write the value itself (a number, a `Date`); values that are not text are
 validated as they are.
 
+A required field that was left empty gets the message `Required` in place
+of Zod's "expected string, received undefined". Change it with a third
+argument, `parseFormValues(schema, state, { requiredMessage: '...' })`, or
+per field on the schema with `z.string({ error: '...' })`, which wins.
+
 `data` is typed as the output of the schema. `errors` maps the dot path of
 each invalid field (`'tags.0.name'`) to its first message; issues of the form
 as a whole (for example from `.refine()` on the root) are under `''`.

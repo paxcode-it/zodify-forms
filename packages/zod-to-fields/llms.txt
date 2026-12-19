@@ -33,7 +33,7 @@ Also accepts a node: `formValues(arrayNode.element)` is a new array row, `formVa
 
 ### parseFormValues(schema, state)
 
-Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`.
+Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`. An empty required field gets `'Required'`; change it with a third argument `{ requiredMessage }` or with `z.string({ error: '...' })` on the schema.
 
 ### parseFormData(schema, formData)
 
