@@ -10,6 +10,8 @@ Rewritten for Zod 4 around `describeSchema`, with helpers for form state and val
 - Conditional fields: `z.discriminatedUnion()` becomes a `union` node with the discriminator field and the fields of every variant.
 - Arrays (`z.array()`) and dates (`z.date()`, `z.iso.date()`, `z.iso.datetime()`) are supported.
 - Fields are configured in the schema with `.meta({ label, description, placeholder, hidden })`. The keys are typed, and any other key is passed through in `node.meta`.
+- A hidden field has no node, and its value is carried by `formValues` and `parseFormValues`, so an `id` survives an edit form. The parent node lists such keys in `hiddenKeys`.
+- `z.literal(true)` is a `boolean` node: a checkbox that has to be checked.
 - `zod/mini` schemas are supported.
 - Wrapped fields (`.optional()`, `.nullable()`, `.default()`, `.prefault()`, `.catch()`, `.readonly()`, `.transform()`, `.pipe()`, `z.preprocess()`, `z.lazy()`) are described by their underlying type.
 - Errors name the path of the field and how to fix it.
@@ -17,6 +19,7 @@ Rewritten for Zod 4 around `describeSchema`, with helpers for form state and val
 - `parseFormValues(schema, state)` converts that state and validates it with the schema. It returns `{ success: true, data }` typed as the output of the schema, or `{ success: false, errors, issues }` with the first message of every invalid field by dot path.
 - A required field that was left empty is reported as `Required` in place of Zod's "expected string, received undefined". The text can be changed with the `requiredMessage` option; a message set on the schema wins.
 - `parseFormData(schema, formData)` does the same for a submitted `FormData` or `URLSearchParams`, for server actions and route handlers.
+- An optional object that was left untouched and an optional discriminated union with no variant chosen are submitted as no value.
 
 **Breaking changes**
 

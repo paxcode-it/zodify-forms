@@ -81,12 +81,24 @@ interface DateNode extends NodeBase {
    * 8601 string (`z.iso.datetime()`).
    */
   format: 'date' | 'iso-date' | 'iso-datetime'
+  /**
+   * For `'iso-datetime'`: the `precision` given to `z.iso.datetime()`, the
+   * number of digits after the seconds (`-1` when the text has no seconds).
+   */
+  precision?: number
+  /** For `'iso-datetime'`: `true` when the text has no time zone (`local`). */
+  local?: boolean
 }
 
 interface ObjectNode extends NodeBase {
   kind: 'object'
   /** Child fields in schema order, without hidden fields. */
   fields: FieldNode[]
+  /**
+   * Keys of the fields hidden with `.meta({ hidden: true })`. They have no
+   * control, but `formValues` and `parseFormValues` carry their values.
+   */
+  hiddenKeys?: string[]
 }
 
 interface ArrayNode extends NodeBase {
@@ -102,6 +114,8 @@ interface UnionVariant {
   value: string | number | boolean
   /** Fields of the variant, without the discriminator. */
   fields: FieldNode[]
+  /** Keys of the hidden fields of the variant. See `ObjectNode`. */
+  hiddenKeys?: string[]
 }
 
 /**
