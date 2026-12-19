@@ -34,7 +34,17 @@ publishes the tarballs that `pack` produced.
 npm trusts this repository's workflow instead of a stored token. On
 npmjs.com, each published package needs: Settings → Trusted Publisher →
 GitHub Actions, with organization `paxcode-it`, repository `zodify-forms` and
-workflow file `release.yml`.
+workflow file `release.yml`. Leave "Environment name" empty and tick "Allow
+`npm publish`": the workflow publishes directly, and without that the
+publisher may only stage a version. After "Set up connection", reload the
+page and check that the connection is listed; an unsaved form looks the same
+as a saved one until then.
+
+A new connection is "Pending validation" and expires unless it publishes
+within two days. The first version published through it was held by npm as a
+staged version (2026-12-19, `zod-to-fields@0.2.0`): the workflow reported
+success, and the version went live only after it was approved under "Staged
+Packages" on npmjs.com, which needs a person and 2FA.
 
 Rules that keep it working:
 
@@ -68,8 +78,16 @@ publishing.
 
 ## If a release fails
 
-- **401 or 404 from npm in `publish`**: the trusted publisher is missing or
-  its organization, repository or workflow name does not match.
+- **`ENEEDAUTH` in `publish`**: npm refused the OIDC exchange. The step
+  "Show npm authentication log" prints why. `404 ... package not found`
+  from `/oidc/token/exchange/` means there is no trusted publisher for the
+  package, or its organization, repository or workflow name does not match.
+- **`409 ... Cannot publish over previously staged version`**: the version
+  is waiting under "Staged Packages" on npmjs.com. Approve it there, then
+  re-run the job.
+- **The job passed but npm shows the old version**: the version was staged
+  (see above), or the registry is still catching up. After an approval the
+  tarball took about three minutes to become downloadable.
 - **The Version Packages pull request is not updated**: check that the
   `version` job ran, and that Actions are allowed to create pull requests in
   the repository settings.
