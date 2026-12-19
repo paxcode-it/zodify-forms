@@ -63,9 +63,9 @@
     },
     "packages/zodify-forms": {
       "name": "zodify-forms",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
-        "zod-to-fields": "workspace:*",
+        "zod-to-fields": "^0.2.0",
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",

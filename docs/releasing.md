@@ -54,8 +54,10 @@ For a new package (for example `zodify-forms`):
    dependencies on sibling packages with a semver range (for example
    `"zod-to-fields": "^0.2.0"`). The sibling version has to be on npm
    already.
-2. Publish that version by hand, once, from a clean build of `main`
-   (`bun run build`, then `npm publish` in the package folder).
+2. Publish that version by hand, once, from a clean build
+   (`bun run build`, then `npm publish --provenance=false` in the package
+   folder). Provenance needs CI, so it is off for this one publish; every
+   later release from the workflow has it.
 3. Configure the trusted publisher for it as above.
 4. From then on the normal flow applies, with changesets.
 
