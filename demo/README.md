@@ -40,13 +40,16 @@ Every field is wrapped in a frame that counts its renders and flashes when
 it renders (`src/inspector`). The panel on the right lists the counts and
 what each event rendered.
 
-- **Typing** renders the field that is typed in, once per change, and
-  nothing else.
+- **Typing** renders nothing. Text inputs are not controlled: React Hook
+  Form reads and writes the elements.
 - **Focus and blur** render nothing.
+- **A select, a switch or a radio group** renders once when its value
+  changes, to show the new value.
+- **A message** that appears or goes away renders its field.
 - **Choosing a variant** of a discriminated union renders the union: its
   fields are replaced.
 - **Submitting** renders every field once or twice. React Hook Form tells
-  all subscribers that the form was submitted.
+  everything that shows a message that the form was submitted.
 - **The component that owns the form** renders twice at the start (React
   Hook Form marks the form as ready) and not again. The slots are memoized,
   so that second render does not reach the fields.

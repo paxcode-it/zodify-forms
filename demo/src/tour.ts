@@ -139,12 +139,12 @@ const play = async (): Promise<void> => {
   await moveTo(find('pre'))
   await sleep(2200)
 
-  await say('Typing renders only the field you type in')
+  await say('Typing renders nothing: the counters stay at 1')
   await type('input[name=name]', 'Ada Lovelace')
   await type('input[name=email]', 'ada@example.com')
-  await sleep(900)
+  await sleep(1300)
 
-  await say('Enums become selects, with options from the schema')
+  await say('A select renders once, when its value changes')
   await choose(find('[role=combobox]'), 'Designer')
   await sleep(700)
 
@@ -152,7 +152,7 @@ const play = async (): Promise<void> => {
   await click(withText('[role=radiogroup] label', 'Company'))
   await sleep(1500)
 
-  await say('Validation and messages come from the same schema')
+  await say('Messages come from the schema, and render only their field')
   await click(find('button[type=submit]'))
   await sleep(1900)
 

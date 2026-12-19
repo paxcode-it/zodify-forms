@@ -5,7 +5,6 @@ type Pending = { type: string; field: string; mark: number; timer: number }
 const CHOICES = '[role=switch], [role=checkbox], [role=radio]'
 /** The list of a select opens outside the form, in a portal. */
 const POPUP = '[role=listbox]'
-const OPEN_SELECT = '[role=combobox][aria-expanded=true]'
 
 const fieldOf = (target: EventTarget | null): string | undefined =>
   target instanceof Element
@@ -34,18 +33,18 @@ export const watchEvents = (): (() => void) => {
     logEvent({ type, field, rendered: changedSince(mark) })
   }
 
-  const start = (type: string, field: string | undefined, wait = 80): void => {
+  const start = (
+    type: string,
+    field: string | undefined,
+    wait = 80,
+    mark = snapshot().total
+  ): void => {
     // The next event closes the one before it.
     finish()
 
     if (field === undefined) return
 
-    pending = {
-      type,
-      field,
-      mark: snapshot().total,
-      timer: window.setTimeout(finish, wait),
-    }
+    pending = { type, field, mark, timer: window.setTimeout(finish, wait) }
   }
 
   const onFocus = (event: FocusEvent): void => {
@@ -72,14 +71,21 @@ export const watchEvents = (): (() => void) => {
     if (typed) start('change', fieldOf(target))
   }
 
-  // An option of an open select: the list is outside the form, so the field
-  // is the one whose trigger is open.
+  // A select renders when an option is picked, and reports the change
+  // afterwards. The renders are counted from the pick.
+  let picked: number | undefined
+
   const onPick = (event: Event): void => {
     const isKey = event instanceof KeyboardEvent
     const picks = !isKey || event.key === 'Enter' || event.key === ' '
 
-    if (picks && inPopup(event.target)) {
-      start('change', fieldOf(document.querySelector(OPEN_SELECT)))
+    if (picks && inPopup(event.target)) picked = snapshot().total
+  }
+
+  const onChange = (event: Event): void => {
+    if (event.target instanceof HTMLSelectElement) {
+      start('change', fieldOf(event.target), 80, picked)
+      picked = undefined
     }
   }
 
@@ -100,6 +106,7 @@ export const watchEvents = (): (() => void) => {
     ['input', onInput],
     ['pointerup', onPick],
     ['keydown', onPick],
+    ['change', onChange],
     ['click', onClick],
     ['submit', onSubmit],
   ]
