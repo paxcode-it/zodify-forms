@@ -281,6 +281,10 @@ still typing. `parseFormValues` converts on submit: an empty input becomes
 `undefined` (`null` for a nullable field), so optional fields can stay blank,
 and an optional object that was left untouched becomes `undefined` as a whole.
 
+A control that does not work with text, such as a slider or a date picker,
+may write the value itself (a number, a `Date`); values that are not text are
+validated as they are.
+
 `data` is typed as the output of the schema. `errors` maps the dot path of
 each invalid field (`'tags.0.name'`) to its first message; issues of the form
 as a whole (for example from `.refine()` on the root) are under `''`.

@@ -122,6 +122,20 @@ describe('parseFormValues', () => {
     expect(parseField(z.date(), 'soon').success).toBe(false)
   })
 
+  it('accepts values a custom control wrote without text', () => {
+    const date = new Date('2026-01-02')
+
+    expect(parsedValue(z.number(), 5)).toBe(5)
+    expect(parsedValue(z.number(), 0)).toBe(0)
+    expect(parsedValue(z.date(), date)).toBe(date)
+    expect(parsedValue(z.string().optional(), undefined)).toBeUndefined()
+    expect(parsedValue(z.number().nullable(), null)).toBeNull()
+    expect(parseField(z.string(), 5)).toMatchObject({
+      success: false,
+      errors: { field: 'Invalid input: expected string, received number' },
+    })
+  })
+
   it('keeps only the fields of the selected variant', () => {
     const result = parseFormValues(signup, {
       email: 'jane@example.com',

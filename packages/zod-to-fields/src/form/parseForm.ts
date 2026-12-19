@@ -81,7 +81,11 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
     case 'enum':
       return state ?? empty
     default:
-      return fromText(node, typeof state === 'string' ? state : '')
+      if (state === undefined || state === null) return empty
+
+      // Inputs write text. A custom control (a slider, a date picker) may
+      // write the value itself, which is passed on as it is.
+      return typeof state === 'string' ? fromText(node, state) : state
   }
 }
 
