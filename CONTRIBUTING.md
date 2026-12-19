@@ -23,7 +23,7 @@ This is a monorepo that uses:
 
 ### Repository structure
 
-- [`packages/zod-to-fields`](./packages/zod-to-fields): turns Zod schemas into form field configs;
+- [`packages/zod-to-fields`](./packages/zod-to-fields): describes Zod schemas as trees of form fields;
 - [`packages/zodify-forms`](./packages/zodify-forms): React form generator, work in progress.
 
 ## How to contribute

@@ -2,29 +2,21 @@
 "zod-to-fields": minor
 ---
 
-Migrate to Zod 4.
-
-**Breaking changes**
-
-- Requires Zod 4 schemas: `zod@^4`, or `zod@^3.25` with schemas imported from `zod/v4`. Zod 3 schemas throw a descriptive error.
-- The package is ESM-only and requires Node.js 22 or newer.
-- `z.object(shape, { description })` is no longer read. Use `.describe()` or `.meta({ description })`.
-- `generateFields(schema, options)` now types `options` against `schema`.
-- `validator` is no longer a dependency, and `@types/react` is an optional peer dependency (the published types use React's HTML attribute types).
+Rewritten for Zod 4 around a single function, `describeSchema`.
 
 **New**
 
+- `describeSchema(schema)` returns a tree of field nodes. Each node has a `kind` (`string`, `number`, `boolean`, `date`, `enum`, `object`, `array` or `union`), its `key`, `path`, `label`, `required`, `nullable`, `defaultValue` and `meta`, plus what the kind needs: enum `options`, string and date `format`, and the limits set with `.min()`, `.max()` and `.length()`.
+- Conditional fields: `z.discriminatedUnion()` becomes a `union` node with the discriminator field and the fields of every variant.
+- Arrays (`z.array()`) and dates (`z.date()`, `z.iso.date()`, `z.iso.datetime()`) are supported.
+- Fields are configured in the schema with `.meta({ label, description, placeholder, hidden })`. The keys are typed, and any other key is passed through in `node.meta`.
 - `zod/mini` schemas are supported.
-- `.prefault()`, `.pipe()` and `z.lazy()` are looked through, in addition to the wrappers that were already supported.
-- Enums and nested objects can be wrapped (`.optional()`, `.nullable()`, `.default()`, ...). Wrapped nested objects are expanded into nested fields.
-- The description of a nested object is found on the object or on any wrapper around it.
-- `z.enum({ ... })` object enums are supported.
+- Wrapped fields (`.optional()`, `.nullable()`, `.default()`, `.prefault()`, `.catch()`, `.readonly()`, `.transform()`, `.pipe()`, `z.preprocess()`, `z.lazy()`) are described by their underlying type.
+- Errors name the path of the field and how to fix it.
 
-**Fixes**
+**Breaking changes**
 
-- Wrapped enums such as `z.enum([...]).optional()` render as a `select` with options instead of failing.
-- Recursive object schemas throw a descriptive `Recursive schema` error. They are not supported.
-- Native enum selects now include `type: 'select'`, and numeric enums no longer list their reverse mappings as options.
-- Option types for wrapped fields (for example `z.string().optional()`) no longer resolve to `never`.
-- `checkIfFieldsOverlapWithSchema` no longer mutates the `schemaKeys` array passed to it.
-- The published types resolve correctly (`types` is now the first export condition).
+- The 0.1 API is removed: `createOptions`, `generateFields`, `handleFieldValue`, `zodKeys`, `unwrapZodType`, `checkIfFieldsOverlapWithSchema`, the field type guards, the `ztf` namespace and the default export. See "Migrating from 0.1" in the README.
+- Requires Zod 4 schemas: `zod@^4`, or `zod@^3.25` with schemas imported from `zod/v4`. Zod 3 schemas throw a descriptive error.
+- The package is ESM-only and requires Node.js 22 or newer.
+- `validator` and `@types/react` are no longer needed. The package has no dependencies besides the `zod` peer.
