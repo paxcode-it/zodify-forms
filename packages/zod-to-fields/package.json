@@ -1,9 +1,9 @@
 {
   "name": "zod-to-fields",
   "version": "0.1.38",
-  "description": "Turn your Zod schemas into configurable field arrays for easy integration with HTML, React, Vue, and more.",
+  "description": "Describe a Zod 4 schema as a tree of form fields: labels, options, constraints, defaults and conditional fields. Framework-agnostic, zero dependencies.",
   "type": "module",
-  "author": "Wojciech Król <wojciechkrol97@gmail.com>",
+  "author": "Wojciech Kr\u00f3l <wojciechkrol97@gmail.com>",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,24 +32,19 @@
     "dist"
   ],
   "keywords": [
-    "dynamic-fields",
-    "field-generator",
+    "dynamic-forms",
     "fields",
-    "react",
+    "form",
+    "form-generator",
+    "headless",
     "schema",
-    "type-safe",
+    "schema-to-form",
     "typescript",
-    "validation",
-    "zod"
+    "zod",
+    "zod4"
   ],
   "peerDependencies": {
-    "@types/react": ">=18",
     "zod": "^3.25.0 || ^4.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@types/react": {
-      "optional": true
-    }
   },
   "scripts": {
     "build": "tsdown",
@@ -57,7 +52,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@types/react": "^19.2.0",
     "zod": "^4.6.7"
   }
 }

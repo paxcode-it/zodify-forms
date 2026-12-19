@@ -1,7 +1,5 @@
 import type * as z4 from 'zod/v4/core'
 
-// Internal helpers. This module is not re-exported from the package entry.
-
 const assertZod4Schema = (schema: unknown): void => {
   if (typeof schema !== 'object' || schema === null || !('_zod' in schema)) {
     throw new Error(

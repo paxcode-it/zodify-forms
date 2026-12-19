@@ -1,6 +1,2 @@
-import * as ztf from './external'
-
-export * from './external'
-export { ztf }
-
-export default ztf
+export { describeSchema } from '@/describe/describeSchema'
+export type * from '@/describe/types'
