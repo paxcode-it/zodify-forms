@@ -7,14 +7,8 @@
 -->
 <script lang="ts">
 import type { ZodType } from 'zod'
-import { describeSchema } from 'zod-to-fields'
-import {
-  type Form,
-  initialValue,
-  parseValues,
-  setAt,
-  toErrors,
-} from '../shared/form-state'
+import { describeSchema, formValues, parseFormValues } from 'zod-to-fields'
+import { type Form, setAt } from '../shared/form-state'
 import SchemaField from './SchemaField.svelte'
 
 type Props = {
@@ -33,7 +27,7 @@ let errors = $state.raw<Record<string, string>>({})
 
 // Start over whenever a different schema is passed in.
 $effect.pre(() => {
-  values = initialValue(root)
+  values = formValues(schema)
   errors = {}
 })
 
@@ -48,9 +42,9 @@ const form: Form = $derived({
 const submit = (event: SubmitEvent): void => {
   event.preventDefault()
 
-  const result = schema.safeParse(parseValues(root, values))
+  const result = parseFormValues(schema, values)
 
-  errors = result.success ? {} : toErrors(result.error)
+  errors = result.success ? {} : result.errors
 
   if (result.success) onSubmit(result.data)
 }

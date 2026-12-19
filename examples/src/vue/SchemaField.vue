@@ -1,15 +1,8 @@
 <!-- Renders one field node. Objects, arrays and unions render their children with this same component. -->
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import type { FieldNode } from 'zod-to-fields'
-import {
-  type Form,
-  getAt,
-  initialValue,
-  inputType,
-  joinPath,
-  variantValue,
-} from '../shared/form-state'
+import { type FieldNode, formValues } from 'zod-to-fields'
+import { type Form, getAt, inputType, joinPath } from '../shared/form-state'
 
 const props = defineProps<{ node: FieldNode; path: string; form: Form }>()
 
@@ -43,32 +36,25 @@ const chooseVariant = computed(
     ...props.form,
     setValue: (_path, next) => {
       if (props.node.kind === 'union') {
-        props.form.setValue(props.path, variantValue(props.node, next))
+        props.form.setValue(
+          props.path,
+          formValues(props.node, { [props.node.discriminator.key]: next })
+        )
       }
     },
   })
 )
 
-// Option values can be numbers or booleans, so the <select> works with the
-// index of the option instead.
-const selectedIndex = computed(() => {
-  const { node } = props
-  const index =
-    node.kind === 'enum'
-      ? node.options.findIndex(option => option.value === value.value)
-      : -1
-
-  return index === -1 ? '' : String(index)
-})
-
+// Option values can be numbers or booleans, while a <select> only knows
+// text, so options are matched by the text of their value.
 const selectOption = (event: Event): void => {
   const { node } = props
-  const index = (event.target as HTMLSelectElement).value
+  const text = (event.target as HTMLSelectElement).value
 
   if (node.kind === 'enum') {
     props.form.setValue(
       props.path,
-      index === '' ? undefined : node.options[Number(index)]?.value
+      node.options.find(option => String(option.value) === text)?.value
     )
   }
 }
@@ -83,7 +69,7 @@ const addRow = (): void => {
   if (props.node.kind === 'array') {
     props.form.setValue(props.path, [
       ...rows.value,
-      initialValue(props.node.element),
+      formValues(props.node.element),
     ])
   }
 }
@@ -150,6 +136,7 @@ const removeRow = (index: number): void =>
   <div v-else-if="node.kind === 'boolean'">
     <input
       :id="id"
+      :name="path"
       type="checkbox"
       :checked="value === true"
       @change="setChecked"
@@ -162,15 +149,16 @@ const removeRow = (index: number): void =>
     <label :for="id">{{ node.label }}</label>
     <select
       :id="id"
-      :value="selectedIndex"
+      :name="path"
+      :value="String(value ?? '')"
       :aria-invalid="error ? true : undefined"
       @change="selectOption"
     >
       <option v-if="!node.required" value="">—</option>
       <option
-        v-for="(option, index) in node.options"
+        v-for="option in node.options"
         :key="String(option.value)"
-        :value="index"
+        :value="String(option.value)"
       >
         {{ option.label }}
       </option>
@@ -182,6 +170,7 @@ const removeRow = (index: number): void =>
     <label :for="id">{{ node.label }}</label>
     <input
       :id="id"
+      :name="path"
       :type="inputType(node)"
       :value="String(value ?? '')"
       :placeholder="node.meta.placeholder"

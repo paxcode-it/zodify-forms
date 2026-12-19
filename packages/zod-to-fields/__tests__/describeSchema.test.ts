@@ -630,8 +630,13 @@ describe('zod/mini', () => {
 })
 
 describe('package entry and types', () => {
-  it('exports describeSchema and nothing else', () => {
-    expect(Object.keys(entry)).toEqual(['describeSchema'])
+  it('exports the four functions and nothing else', () => {
+    expect(Object.keys(entry).sort()).toEqual([
+      'describeSchema',
+      'formValues',
+      'parseFormData',
+      'parseFormValues',
+    ])
     expect(entry.describeSchema).toBe(describeSchema)
   })
 

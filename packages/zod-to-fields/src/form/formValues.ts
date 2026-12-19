@@ -1,0 +1,110 @@
+import type * as z4 from 'zod/v4/core'
+
+import { describeSchema } from '@/describe/describeSchema'
+import type { FieldNode, ObjectNode, UnionNode } from '@/describe/types'
+import { toText } from '@/form/text'
+
+const roots = new WeakMap<z4.$ZodType, ObjectNode | UnionNode>()
+
+/** `describeSchema`, remembered per schema instance. */
+const rootOf = (schema: z4.$ZodType): ObjectNode | UnionNode => {
+  let root = roots.get(schema)
+
+  if (!root) {
+    root = describeSchema(schema)
+    roots.set(schema, root)
+  }
+
+  return root
+}
+
+const isSchema = (target: z4.$ZodType | FieldNode): target is z4.$ZodType =>
+  '_zod' in target
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const fieldsState = (
+  fields: FieldNode[],
+  values: unknown
+): Record<string, unknown> => {
+  const record = isRecord(values) ? values : {}
+
+  return Object.fromEntries(
+    fields.map(field => [field.key, toState(field, record[field.key])])
+  )
+}
+
+const toState = (node: FieldNode, given: unknown): unknown => {
+  const value = given ?? node.defaultValue
+
+  switch (node.kind) {
+    case 'object':
+      return fieldsState(node.fields, value)
+    case 'union': {
+      const { discriminator, variants } = node
+      const record = isRecord(value) ? value : {}
+      const selected = toState(discriminator, record[discriminator.key])
+      const variant = variants.find(({ value }) => value === selected)
+
+      return {
+        [discriminator.key]: selected,
+        ...fieldsState(variant?.fields ?? [], record),
+      }
+    }
+    case 'array':
+      return Array.isArray(value)
+        ? value.map(item => toState(node.element, item))
+        : []
+    case 'boolean':
+      return value === true
+    case 'enum':
+      // A required <select> always shows an option, so the state starts on
+      // the first one.
+      return value ?? (node.required ? node.options[0]?.value : undefined)
+    default:
+      return toText(node, value)
+  }
+}
+
+/**
+ * Builds the state of a form: the values to put in its controls.
+ *
+ * Text, number and date fields hold the text of their `<input>` (`''` when
+ * empty, `'30'` for the number 30), booleans hold `true` or `false`, enums
+ * hold the value of the selected option, and objects, arrays and unions
+ * nest. Pass the result of editing this state to `parseFormValues`.
+ *
+ * - Without `values`, every field starts from its `.default()` or empty.
+ * - With `values` (for example a record being edited), those are used and
+ *   anything missing starts as above.
+ * - With a node from `describeSchema` in place of the schema, it builds
+ *   the state of that part only: a new array row from `array.element`, or a
+ *   union after its variant changed from `formValues(union, { type })`.
+ *
+ * @example
+ * const schema = z.object({
+ *   email: z.email(),
+ *   age: z.number().optional(),
+ *   role: z.enum(['admin', 'user']).default('user'),
+ * })
+ *
+ * formValues(schema)
+ * // { email: '', age: '', role: 'user' }
+ *
+ * formValues(schema, { email: 'jane@example.com', age: 30 })
+ * // { email: 'jane@example.com', age: '30', role: 'user' }
+ */
+function formValues(
+  schema: z4.$ZodType,
+  values?: unknown
+): Record<string, unknown>
+function formValues(node: FieldNode, values?: unknown): unknown
+function formValues(
+  target: z4.$ZodType | FieldNode,
+  values?: unknown
+): unknown {
+  return toState(isSchema(target) ? rootOf(target) : target, values)
+}
+
+export { formValues, isRecord, rootOf }

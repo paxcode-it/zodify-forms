@@ -11,10 +11,10 @@ example handles every kind of field node, including conditional fields
 | Vue 3     | [`src/vue/SchemaForm.vue`](./src/vue/SchemaForm.vue), [`SchemaField.vue`](./src/vue/SchemaField.vue)                      |
 | Svelte 5  | [`src/svelte/SchemaForm.svelte`](./src/svelte/SchemaForm.svelte), [`SchemaField.svelte`](./src/svelte/SchemaField.svelte) |
 
-All three share [`src/shared/form-state.ts`](./src/shared/form-state.ts): the
-starting state of a form, reading and writing a value by its path, converting
-the text of inputs to the values the schema expects, and mapping Zod issues to
-fields. It has no framework code, so copy it together with the component.
+All three share [`src/shared/form-state.ts`](./src/shared/form-state.ts):
+reading and writing a value of the form state by its path, and choosing the
+`type` of an `<input>`. It has no framework code, so copy it together with the
+component. Everything that depends on the schema comes from `zod-to-fields`.
 
 ## How an example is built
 
@@ -22,8 +22,11 @@ fields. It has no framework code, so copy it together with the component.
 2. A recursive field component switches on `node.kind` and renders an input, a
    select, a checkbox, a group, a list of rows or the fields of the selected
    variant.
-3. The form component keeps the state, and on submit validates it with the
-   same schema: `schema.safeParse(parseValues(root, state))`.
+3. The form component starts from `formValues(schema)` and on submit calls
+   `parseFormValues(schema, state)`, which returns the typed data or the
+   message of every invalid field.
+4. Every control has the dot path of its field as `name`, so the same form
+   can be posted and read with `parseFormData(schema, formData)` on a server.
 
 Use it like this (React shown, the others take the same two inputs):
 

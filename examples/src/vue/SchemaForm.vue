@@ -8,14 +8,8 @@
 <script setup lang="ts">
 import { reactive } from 'vue'
 import type { ZodType } from 'zod'
-import { describeSchema } from 'zod-to-fields'
-import {
-  type Form,
-  initialValue,
-  parseValues,
-  setAt,
-  toErrors,
-} from '../shared/form-state'
+import { describeSchema, formValues, parseFormValues } from 'zod-to-fields'
+import { type Form, setAt } from '../shared/form-state'
 import SchemaField from './SchemaField.vue'
 
 const props = defineProps<{
@@ -31,7 +25,7 @@ const emit = defineEmits<{
 const root = describeSchema(props.schema)
 
 const form: Form = reactive({
-  state: initialValue(root),
+  state: formValues(props.schema),
   errors: {},
   setValue: (path: string, value: unknown) => {
     form.state = setAt(form.state, path, value)
@@ -39,9 +33,9 @@ const form: Form = reactive({
 })
 
 const submit = (): void => {
-  const result = props.schema.safeParse(parseValues(root, form.state))
+  const result = parseFormValues(props.schema, form.state)
 
-  form.errors = result.success ? {} : toErrors(result.error)
+  form.errors = result.success ? {} : result.errors
 
   if (result.success) emit('submit', result.data)
 }
