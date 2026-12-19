@@ -5,6 +5,8 @@ import { createApp } from 'vue'
 import { SchemaForm as ReactSchemaForm } from './react/SchemaForm'
 import { signupSchema } from './schema'
 import SvelteSchemaForm from './svelte/SchemaForm.svelte'
+import { ToolApproval } from './tool-approval/ToolApproval'
+import { refundTool } from './tool-approval/tools'
 import VueSchemaForm from './vue/SchemaForm.vue'
 import { SignUpForm } from './zodify-forms/SignUpForm'
 import './style.css'
@@ -33,6 +35,20 @@ createRoot(element('react')).render(
 
 createRoot(element('zodify-forms')).render(
   createElement(SignUpForm, { onSubmit: show('zodify-forms') })
+)
+
+createRoot(element('tool-approval')).render(
+  createElement(ToolApproval, {
+    tool: refundTool,
+    input: {
+      orderId: 'A-1042',
+      amount: 250,
+      reason: 'damaged',
+      notify: { channel: 'email', address: 'jane@example.com' },
+    },
+    onApprove: show('Tool call approved'),
+    onReject: () => show('Tool call rejected')(null),
+  })
 )
 
 createApp(VueSchemaForm, {

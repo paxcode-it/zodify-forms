@@ -19,9 +19,6 @@ What is planned, roughly in order. Move items, do not let this page lie.
   once through `layout.array`.
 - **A shadcn/ui component set** as a copy-paste recipe for `zodify-forms`.
 
-- **A form for an AI tool call.** Agent SDKs describe tool inputs with Zod
-  schemas. An example that renders a tool's input schema as a form, so a
-  person can review and correct the arguments before the tool runs.
 - **More schema types.** Intersections (shared fields plus a discriminated
   union), nested discriminated unions, `z.file()`, records.
 - **Option labels and translation.** Labels for enum options from metadata,
