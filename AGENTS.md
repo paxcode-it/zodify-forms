@@ -1,0 +1,101 @@
+# Working in this repository
+
+Notes for coding agents (and people) changing this repo. Users of the library
+should read [`packages/zod-to-fields/README.md`](./packages/zod-to-fields/README.md)
+or [`llms.txt`](./packages/zod-to-fields/llms.txt) instead.
+
+## What this is
+
+A monorepo for form tooling built on Zod 4 schemas.
+
+| Path                     | What                                                                    | Published            |
+| ------------------------ | ----------------------------------------------------------------------- | -------------------- |
+| `packages/zod-to-fields` | Framework-agnostic core: schema to field nodes, form state, parsing.    | npm, `zod-to-fields` |
+| `packages/zodify-forms`  | React layer on top of the core. Work in progress.                       | not yet              |
+| `examples`               | One schema rendered in React, Vue and Svelte (private Vite app).        | no                   |
+| `docs`                   | Architecture, decisions, releasing, roadmap. Start at `docs/README.md`. | no                   |
+
+## Commands
+
+Run from the repo root. Bun has to be the version in `packageManager`
+(`package.json`); older versions cannot read `bun.lock`.
+
+```sh
+bun install          # also installs the git hooks
+bun run test         # all tests (bun test in packages, Vitest in examples)
+bun run typecheck    # tsc, vue-tsc and svelte-check
+bun run build        # tsdown build with publint and attw; Vite build of examples
+bun run check        # Biome lint and format check (what CI runs)
+bun run format       # Biome with fixes
+bun run changeset    # describe a change to a published package
+```
+
+One package only: `bun test` or `bunx tsc --noEmit` inside
+`packages/zod-to-fields`; `bunx vitest run` inside `examples`.
+
+`examples` imports the built `dist` of `zod-to-fields`. After changing the
+package, run `bun run build` (or any root command, Turborepo builds first)
+before running the examples' tests.
+
+## Rules
+
+1. **Test first.** Write the failing test, watch it fail, then write the code.
+   Tests show intended use, so prefer the public API over internals.
+2. **A change to the public API is four changes:** code with JSDoc and an
+   `@example`, the package README, `llms.txt`, and a changeset. A test fails
+   when an export is missing from the README or `llms.txt`.
+3. **Keep the API small.** One documented way to do each thing. Prefer Zod's
+   own features (`.meta()`, `z.discriminatedUnion()`) over new options.
+4. **Errors say what to do.** Name the path of the field, the cause and the
+   fix.
+5. **Library source imports from `zod/v4/core`**, never from `zod`, and tells
+   schemas apart with `schema._zod.def.type`. That keeps `zod/mini` working.
+   Tests may import `zod`.
+6. **No runtime dependencies** in `zod-to-fields`.
+7. **Exports need explicit types** (`isolatedDeclarations` is on).
+8. **Commits** follow Conventional Commits with a scope: `zod-to-fields`,
+   `zodify-forms` or `project`. A hook checks the message and runs Biome on
+   staged files.
+9. **Never publish by hand.** Releases happen when the "Version Packages"
+   pull request is merged. See [`docs/releasing.md`](./docs/releasing.md).
+
+## Things that have gone wrong before
+
+- **Biome and front matter.** `markdown.parser.frontmatter` in `biome.json`
+  has to stay on, or Biome rewrites the front matter of changesets and issue
+  templates into headings.
+- **Biome and `.vue` / `.svelte`.** Biome only sees the script block, so
+  unused-variable rules are off for those files. Do not "fix" such warnings
+  by deleting imports that the template uses.
+- **TypeScript versions.** Packages use TypeScript 7. `examples` pins
+  TypeScript 6, because `vue-tsc` does not run on 7 yet.
+- **Deprecations do not fail the build.** TypeScript reports deprecated APIs
+  only as editor hints. When using a type from `@types/react` or another
+  fast-moving package, check its declaration for `@deprecated`.
+- **`workspace:` in published packages.** Changesets does not resolve it for
+  Bun. A published package depends on a sibling with a plain semver range.
+  The private `examples` workspace may use `workspace:*`.
+- **Checking lint output.** Look at the exit code of `bunx biome ci`, not
+  only at its last line.
+- **Recursive schemas** are rejected on purpose (`Recursive schema at ...`).
+  Cycle detection lives in `src/describe/unwrap.ts` and `describeSchema.ts`.
+
+## Where things are
+
+```
+packages/zod-to-fields/
+  src/index.ts                  the public entry: four functions and the node types
+  src/describe/describeSchema.ts schema -> FieldNode tree
+  src/describe/types.ts         node types and the Zod GlobalMeta augmentation
+  src/describe/unwrap.ts        looking through optional/default/pipe/lazy wrappers
+  src/form/formValues.ts        values -> form state
+  src/form/parseForm.ts         form state or FormData -> validated result
+  src/form/text.ts              text of an input <-> value
+  examples/html.ts              framework-free renderer shown in the README
+  __tests__/                    bun test; docs.test.ts keeps docs in step with exports
+examples/
+  src/schema.ts                 the schema every example renders
+  src/shared/form-state.ts      path helpers shared by the three frameworks
+  src/{react,vue,svelte}/       the form components
+  tests/scenario.ts             one behaviour spec, run against each framework
+```

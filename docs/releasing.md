@@ -1,0 +1,66 @@
+# Releasing
+
+Releases are automatic. Nobody runs `npm publish`.
+
+## The normal flow
+
+1. A pull request that changes a published package includes a changeset
+   (`bun run changeset`).
+2. When it is merged into `main`, the Release workflow
+   (`.github/workflows/release.yml`) opens or updates the **Version
+   Packages** pull request. It bumps versions, writes changelogs, removes the
+   used changesets and updates `bun.lock`.
+3. Merging the Version Packages pull request makes the same workflow run the
+   checks, pack the changed packages, publish them to npm with provenance,
+   tag them and create GitHub releases.
+
+Several changesets for one package are combined into one version. Only
+packages with a changeset are published. Private packages are skipped.
+
+## How the workflow is put together
+
+| Job           | Permissions                       | What it does                                         |
+| ------------- | --------------------------------- | ---------------------------------------------------- |
+| `select-mode` | read                              | Decides between "version" and "publish".             |
+| `version`     | contents and pull requests: write | Maintains the Version Packages pull request.         |
+| `pack`        | read                              | Lint, typecheck, test, build, then `changeset pack`. |
+| `publish`     | contents: write, id-token: write  | Publishes the packed tarballs through npm OIDC.      |
+
+Only `publish` can mint an npm token, and it does not build anything: it
+publishes the tarballs that `pack` produced.
+
+## Trusted publishing
+
+npm trusts this repository's workflow instead of a stored token. On
+npmjs.com, each published package needs: Settings → Trusted Publisher →
+GitHub Actions, with organization `paxcode-it`, repository `zodify-forms` and
+workflow file `release.yml`.
+
+Rules that keep it working:
+
+- Do not add `NPM_TOKEN` or `NODE_AUTH_TOKEN` to the workflow. A token takes
+  precedence over OIDC.
+- Do not set `registry-url` in `setup-node`.
+- `repository.url` in the package's `package.json` has to point at this
+  repository.
+
+## Publishing a new package for the first time
+
+A trusted publisher can only be configured for a package that exists on npm.
+For a new package (for example `zodify-forms`):
+
+1. Publish the first version by hand, once, from a clean build of `main`.
+2. Configure the trusted publisher for it as above.
+3. From then on the normal flow applies.
+
+## If a release fails
+
+- **401 or 404 from npm in `publish`**: the trusted publisher is missing or
+  its organization, repository or workflow name does not match.
+- **The Version Packages pull request is not updated**: check that the
+  `version` job ran, and that Actions are allowed to create pull requests in
+  the repository settings.
+- **A package was skipped**: it has no changeset, or it is private.
+
+The workflow can be re-run. Publishing a version that already exists on npm
+is skipped.

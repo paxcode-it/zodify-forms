@@ -32,6 +32,8 @@ bun run format     # fix lint and formatting issues
 
 Releases are managed with [Changesets](https://changesets.dev). See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full workflow.
 
+Project documentation (architecture, decisions, releasing, roadmap) is in [`docs/`](./docs). Coding agents should start with [`AGENTS.md`](./AGENTS.md).
+
 ## License
 
 [MIT](./LICENSE)
