@@ -13,6 +13,10 @@ Type-safe form tooling built on [Zod](https://zod.dev) schemas.
 | [`zod-to-fields`](./packages/zod-to-fields) | [![npm](https://img.shields.io/npm/v/zod-to-fields.svg)](https://www.npmjs.com/package/zod-to-fields) | Describes a Zod schema as a tree of form fields. |
 | [`zodify-forms`](./packages/zodify-forms)   | Work in progress, not published                                                                       | React form generator on top of `zod-to-fields`.  |
 
+## Examples
+
+[`examples/`](./examples) renders the same schema as a form in React, Vue and Svelte, with conditional fields, array rows and validation. Run `bun run --cwd examples dev` to see the three side by side.
+
 ## Development
 
 This is a [Bun](https://bun.sh) workspace orchestrated with [Turborepo](https://turbo.build/repo).

@@ -11,7 +11,8 @@
   },
   "bugs": "https://github.com/paxcode-it/zodify-forms/issues",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples"
   ],
   "scripts": {
     "build": "turbo run build",
