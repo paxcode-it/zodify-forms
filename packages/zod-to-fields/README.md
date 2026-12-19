@@ -33,9 +33,13 @@ what was submitted, in the browser or on the server.
 | `parseFormValues(schema, state)`  | Validates that state; returns typed data or field errors. |
 | `parseFormData(schema, formData)` | The same for a submitted `FormData`, on the server.       |
 
+`parseFormValuesAsync(schema, state)` and
+`parseFormDataAsync(schema, formData)` do the same for schemas with async
+checks.
+
 - Field config lives in the schema, in Zod's own `.meta()`.
 - Conditional fields come from `z.discriminatedUnion()`.
-- No dependencies, about 4 kB gzipped, fully typed.
+- No dependencies, about 5 kB gzipped, fully typed.
 
 ## Install
 
@@ -108,17 +112,34 @@ const { fields } = describeSchema(schema)
 Use Zod's `.meta()` on the field. Importing `zod-to-fields` adds types for
 these keys:
 
-| Key           | Type      | Effect                                               |
-| ------------- | --------- | ---------------------------------------------------- |
-| `label`       | `string`  | The node's `label`. Default: the key, made readable. |
-| `description` | `string`  | Help text. `.describe('...')` sets the same key.     |
-| `placeholder` | `string`  | Passed through in `meta`.                            |
-| `hidden`      | `boolean` | `true` leaves the field out of the result.           |
+| Key            | Type                     | Effect                                                         |
+| -------------- | ------------------------ | -------------------------------------------------------------- |
+| `label`        | `string`                 | The node's `label`. Default: the key, made readable.           |
+| `description`  | `string`                 | Help text. `.describe('...')` sets the same key.               |
+| `placeholder`  | `string`                 | Passed through in `meta`.                                      |
+| `hidden`       | `boolean`                | `true` leaves the field out of the result.                     |
+| `optionLabels` | `Record<string, string>` | Labels for the options of an enum, by the text of their value. |
 
 A hidden field has no node, so nothing is rendered for it, but its value is
 not lost: `formValues` and `parseFormValues` carry it from the record you
 edit to the parsed data. That makes it the place for an `id` or a version
 number. The parent node lists such keys in `hiddenKeys`.
+
+Options of an enum are labelled with a readable form of their name
+(`'in_progress'` becomes `In progress`). Give your own with `optionLabels`;
+options you leave out keep the default:
+
+```ts
+z.enum(['admin', 'user']).meta({
+  optionLabels: { admin: 'Administrator' },
+})
+// options: [{ label: 'Administrator', value: 'admin' },
+//           { label: 'User', value: 'user' }]
+```
+
+In a discriminated union, set `optionLabels` (and `label`) on the
+discriminator literal of any variant: `type: z.literal('company').meta({
+optionLabels: { company: 'Company (VAT payer)' } })`.
 
 Every other key you set is passed through unchanged in `node.meta`, so you can
 carry your own options (for example `.meta({ component: 'textarea' })`).
@@ -130,16 +151,16 @@ and `first-name` all become `First name`.
 
 Every node has these properties:
 
-| Property       | Type      | Meaning                                                      |
-| -------------- | --------- | ------------------------------------------------------------ |
-| `kind`         | `string`  | Which node this is. Narrow on it with `switch`.              |
-| `key`          | `string`  | Key in the parent object. `'*'` for an array element.        |
-| `path`         | `string`  | Dot path from the root: `'address.city'`, `'tags.*.name'`.   |
-| `label`        | `string`  | `meta.label`, else `meta.title`, else the readable key.      |
-| `required`     | `boolean` | `false` if the field is optional, nullable or has a default. |
-| `nullable`     | `boolean` | `true` if the field accepts `null`.                          |
-| `defaultValue` | `unknown` | From `.default()` or `.prefault()`. Absent if there is none. |
-| `meta`         | `object`  | The metadata of the field.                                   |
+| Property       | Type      | Meaning                                                                                                             |
+| -------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `kind`         | `string`  | Which node this is. Narrow on it with `switch`.                                                                     |
+| `key`          | `string`  | Key in the parent object. `'*'` for an array element.                                                               |
+| `path`         | `string`  | Dot path from the root: `'address.city'`, `'tags.*.name'`.                                                          |
+| `label`        | `string`  | `meta.label`, else `meta.title`, else the readable key.                                                             |
+| `required`     | `boolean` | `false` if the field is optional, nullable or has a default.                                                        |
+| `nullable`     | `boolean` | `true` if the field accepts `null`.                                                                                 |
+| `defaultValue` | `unknown` | From `.default()` or `.prefault()`. Absent if there is none. A default given as a function is called on every read. |
+| `meta`         | `object`  | The metadata of the field.                                                                                          |
 
 Each kind adds its own properties:
 
@@ -149,8 +170,9 @@ Each kind adds its own properties:
 | `number`  | `z.number()`, `z.int()`, `z.coerce.number()`          | `int`, `min?`, `max?` (inclusive limits only)                 |
 | `boolean` | `z.boolean()`, `z.literal(true)`                      | none                                                          |
 | `date`    | `z.date()`, `z.iso.date()`, `z.iso.datetime()`        | `format`: `'date'` (a `Date`), `'iso-date'`, `'iso-datetime'` |
+| `file`    | `z.file()`                                            | `accept?` (MIME types), `minSize?`, `maxSize?` (bytes)        |
 | `enum`    | `z.enum()`, `z.literal()`, unions of literals         | `options: { label, value }[]`                                 |
-| `object`  | `z.object()`                                          | `fields: FieldNode[]`, `hiddenKeys?`                          |
+| `object`  | `z.object()`, `a.and(b)` of two objects               | `fields: FieldNode[]`, `hiddenKeys?`                          |
 | `array`   | `z.array()`                                           | `element: FieldNode`, `minItems?`, `maxItems?`                |
 | `union`   | `z.discriminatedUnion()`                              | `discriminator: EnumNode`, `variants: { value, fields }[]`    |
 
@@ -164,8 +186,8 @@ node: `.optional()`, `.nullable()`, `.nullish()`, `.default()`, `.prefault()`,
 `z.preprocess()` and `z.lazy()`.
 
 All node types are exported: `FieldNode`, `StringNode`, `NumberNode`,
-`BooleanNode`, `DateNode`, `EnumNode`, `ObjectNode`, `ArrayNode`, `UnionNode`,
-`UnionVariant`, `FieldOption`, `FieldMeta`.
+`BooleanNode`, `DateNode`, `FileNode`, `EnumNode`, `ObjectNode`, `ArrayNode`,
+`UnionNode`, `UnionVariant`, `FieldOption`, `FieldMeta`.
 
 ## Conditional fields
 
@@ -223,6 +245,26 @@ reveals more fields. The root schema itself may be a discriminated union.
 When the union is optional, so is its discriminator
 (`discriminator.required` is `false`): render an empty choice, and a form
 that leaves it on that choice submits no value for the union.
+
+Fields that every variant shares go in an intersection with the union. The
+result is still one `union` node, with the shared fields in every variant:
+
+```ts
+const schema = z
+  .object({ email: z.email() })
+  .and(
+    z.discriminatedUnion('type', [
+      z.object({ type: z.literal('personal') }),
+      z.object({ type: z.literal('company'), taxId: z.string() }),
+    ])
+  )
+
+describeSchema(schema).variants
+// [{ value: 'personal', fields: [email] },
+//  { value: 'company', fields: [email, taxId] }]
+```
+
+An intersection of two objects is one `object` node with the fields of both.
 
 ## Nested objects and arrays
 
@@ -284,6 +326,7 @@ What the state holds for each kind of field:
 | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `string`, `number`, `date` | The text of the `<input>`: `''` when empty, `'30'` for 30.                                                 |
 | `boolean`                  | `true` or `false`.                                                                                         |
+| `file`                     | The `File`, or `undefined`.                                                                                |
 | `enum`                     | The `value` of the selected option, or its text (`'2'` for 2). A required enum starts on its first option. |
 | `object`                   | An object with the state of each field.                                                                    |
 | `array`                    | An array with the state of each item. Starts empty.                                                        |
@@ -293,7 +336,9 @@ Inputs keep text on purpose: a number field can hold `'1.'` while the user is
 still typing. `parseFormValues` converts on submit: an empty input becomes
 `undefined` (`null` for a nullable field), so optional fields can stay blank,
 and an optional object that was left untouched (empty, or still on its
-defaults and first options) becomes `undefined` as a whole.
+defaults and first options) becomes `undefined` as a whole. A number field
+reads decimal numbers (`12`, `-1.5`, `1e3`); other text, such as `0x10`, is
+reported as invalid.
 
 Dates follow the browser's inputs. A `z.date()` field is a calendar day: it
 is shown and read as a day in UTC, the way `input.valueAsDate` works, and
@@ -313,9 +358,8 @@ message of `.min(1, '...')` is not used for an empty input, because an empty
 input is no value at all, not an empty string.
 
 A field with `.default()` cannot be submitted empty: Zod fills the default
-in. Defaults are read when a schema is first described, so
-`.default(() => new Date())` gives the same value for as long as the schema
-object lives.
+in. A default given as a function, such as `.default(() => new Date())`, is
+called for every form that `formValues` builds.
 
 `data` is typed as the output of the schema. `errors` maps the dot path of
 each invalid field (`'tags.0.name'`) to its first message; issues of the form
@@ -366,8 +410,13 @@ async function signUp(formData: FormData) {
   can be a checkbox as well.
 - Hidden fields are read from `<input type="hidden">` as text, so only
   string fields can be carried this way.
-- Rows are numbered again in the order of their indexes: after posting
-  `tags.0` and `tags.2`, the errors of the second row are under `tags.1`.
+- Row indexes may have gaps, as they do after a row was removed in the
+  browser: `tags.0` and `tags.2` are read as two rows, in that order, and a
+  message for the second one is reported under the posted name,
+  `tags.2.name`, so it can be shown next to its input.
+- A `z.file()` field reads the `File` of `<input type="file">`; an input
+  with no file chosen is no value. `z.array(z.file())` reads every file of
+  `<input type="file" multiple>`.
 - A key that contains a dot cannot be addressed by name.
 - Options are matched by the text of their value, so `<option value="2">`
   gives the number `2` for a numeric enum, and `value="true"` the boolean
@@ -375,8 +424,30 @@ async function signUp(formData: FormData) {
 - Names that are not in the schema are ignored.
 - `z.iso.datetime()` fields read the text of a `datetime-local` input in the
   time zone of the machine that parses it.
-- Schemas with async refinements are not supported by these two functions;
-  Zod throws for them.
+
+### Schemas with async checks
+
+A schema with an async `.refine()` or `.transform()` needs the async
+functions. They take the same arguments and return a promise of the same
+result:
+
+```ts
+import { parseFormDataAsync, parseFormValuesAsync } from 'zod-to-fields'
+
+const schema = z.object({
+  email: z.email().refine(async email => !(await isTaken(email)), {
+    error: 'Already registered',
+  }),
+})
+
+await parseFormValuesAsync(schema, { email: 'taken@example.com' })
+// { success: false, errors: { email: 'Already registered' }, issues: [...] }
+
+await parseFormDataAsync(schema, formData) // on the server
+```
+
+`parseFormValues` and `parseFormData` throw for such a schema, with a
+message that names the function to use.
 
 ## Rendering
 
@@ -432,6 +503,8 @@ const renderField = (node: FieldNode): string => {
         node,
         node.format === 'iso-datetime' ? 'datetime-local' : 'date'
       )
+    case 'file':
+      return input(node, 'file')
     case 'boolean':
       return `<label><input name="${escapeHtml(node.path)}" type="checkbox"> ${escapeHtml(node.label)}</label>`
     case 'enum': {
@@ -471,6 +544,7 @@ validation messages.
 | A type with no field kind (`z.bigint()`, `z.record()`, ...) | `Unsupported Zod type "bigint" at "user.id".`                          |
 | A union that is not discriminated                           | `Unsupported Zod type "union" at "value".`                             |
 | The root is not an object or a discriminated union          | `describeSchema expects a z.object() or z.discriminatedUnion() schema` |
+| An intersection of anything but objects and one union       | `Unsupported intersection at "value"`                                  |
 | An object that contains itself                              | `Recursive schema at "children.*"`                                     |
 | A Zod 3 schema                                              | `zod-to-fields requires Zod 4 schemas`                                 |
 

@@ -6,4 +6,9 @@ export type {
   FormResult,
   ParseFormOptions,
 } from '@/form/parseForm'
-export { parseFormData, parseFormValues } from '@/form/parseForm'
+export {
+  parseFormData,
+  parseFormDataAsync,
+  parseFormValues,
+  parseFormValuesAsync,
+} from '@/form/parseForm'

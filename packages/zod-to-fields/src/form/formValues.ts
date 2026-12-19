@@ -29,6 +29,12 @@ const isSchema = (target: z4.$ZodType | FieldNode): target is z4.$ZodType =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** A file that was chosen. An empty file input posts a file with no name. */
+const isFile = (value: unknown): boolean =>
+  typeof Blob === 'function' &&
+  value instanceof Blob &&
+  !(value.size === 0 && (value as { name?: string }).name === '')
+
 /** The fields of an object or of a union variant. */
 type Group = Pick<ObjectNode, 'fields' | 'hiddenKeys'>
 
@@ -92,6 +98,8 @@ const toState = (node: FieldNode, given: unknown): unknown => {
         : []
     case 'boolean':
       return value === true
+    case 'file':
+      return isFile(value) ? value : undefined
     case 'enum': {
       if (value !== undefined && value !== null) return optionValue(node, value)
       if (!node.required) return undefined
@@ -114,8 +122,8 @@ const toState = (node: FieldNode, given: unknown): unknown => {
  *
  * Text, number and date fields hold the text of their `<input>` (`''` when
  * empty, `'30'` for the number 30), booleans hold `true` or `false`, enums
- * hold the value of the selected option, and objects, arrays and unions
- * nest. Pass the result of editing this state to `parseFormValues`.
+ * hold the value of the selected option, files hold the `File` or
+ * `undefined`, and objects, arrays and unions nest. Pass the result of editing this state to `parseFormValues`.
  *
  * - Without `values`, every field starts from its `.default()` or empty.
  * - With `values` (for example a record being edited), those are used and
@@ -150,4 +158,4 @@ function formValues(
 }
 
 export type { Group }
-export { formValues, isRecord, optionValue, rootOf, toState }
+export { formValues, isFile, isRecord, optionValue, rootOf, toState }

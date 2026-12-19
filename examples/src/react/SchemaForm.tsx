@@ -182,6 +182,23 @@ function Field({ node, path, form }: FieldProps): ReactNode {
       )
     }
 
+    case 'file':
+      // A file input cannot be given a value, so it only reports changes.
+      return (
+        <div>
+          <label htmlFor={id}>{node.label}</label>
+          <input
+            id={id}
+            name={path}
+            type='file'
+            accept={node.accept?.join(',')}
+            aria-invalid={error ? true : undefined}
+            onChange={event => form.setValue(path, event.target.files?.[0])}
+          />
+          {alert}
+        </div>
+      )
+
     default:
       return (
         <div>

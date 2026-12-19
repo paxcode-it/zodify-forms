@@ -12,6 +12,12 @@ interface FieldMeta {
   placeholder?: string | undefined
   /** `true` leaves the field out of the description entirely. */
   hidden?: boolean | undefined
+  /**
+   * Labels for the options of an enum, by the text of their value:
+   * `{ admin: 'Administrator' }`. Options left out keep a readable form of
+   * their name.
+   */
+  optionLabels?: Record<string, string> | undefined
   [key: string]: unknown
 }
 
@@ -22,6 +28,8 @@ declare module 'zod/v4/core' {
     placeholder?: string | undefined
     /** `true` leaves the field out of forms generated from the schema. */
     hidden?: boolean | undefined
+    /** Labels for the options of an enum, by the text of their value. */
+    optionLabels?: Record<string, string> | undefined
   }
 }
 
@@ -41,7 +49,10 @@ interface NodeBase {
   required: boolean
   /** `true` when the field accepts `null`. */
   nullable: boolean
-  /** Value from `.default()` or `.prefault()`. Absent when there is none. */
+  /**
+   * Value from `.default()` or `.prefault()`. Absent when there is none.
+   * A default given as a function is called every time this is read.
+   */
   defaultValue?: unknown
   meta: FieldMeta
 }
@@ -90,6 +101,17 @@ interface DateNode extends NodeBase {
   local?: boolean
 }
 
+/** A `z.file()`: the value is a `File`. */
+interface FileNode extends NodeBase {
+  kind: 'file'
+  /** MIME types from `.mime()`, for the `accept` attribute of the input. */
+  accept?: string[]
+  /** Smallest size in bytes, from `.min()`. */
+  minSize?: number
+  /** Largest size in bytes, from `.max()`. */
+  maxSize?: number
+}
+
 interface ObjectNode extends NodeBase {
   kind: 'object'
   /** Child fields in schema order, without hidden fields. */
@@ -129,7 +151,8 @@ interface UnionNode extends NodeBase {
   variants: UnionVariant[]
 }
 
-type LeafNode = StringNode | NumberNode | BooleanNode | EnumNode | DateNode
+type LeafNode =
+  StringNode | NumberNode | BooleanNode | EnumNode | DateNode | FileNode
 
 type FieldNode = LeafNode | ObjectNode | ArrayNode | UnionNode
 
@@ -141,6 +164,7 @@ export type {
   FieldMeta,
   FieldNode,
   FieldOption,
+  FileNode,
   LeafNode,
   NodeBase,
   NumberNode,
