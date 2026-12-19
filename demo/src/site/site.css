@@ -1,0 +1,135 @@
+@import "highlight.js/styles/github.css";
+
+/* highlight.js paints a background and pads; code blocks here do both. */
+.hljs,
+pre code.hljs {
+  background: transparent;
+  padding: 0;
+}
+
+/* The READMEs of the packages, rendered from Markdown. */
+.prose {
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.prose > * + * {
+  margin-top: 1rem;
+}
+
+.prose h1 {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+
+.prose h2 {
+  margin-top: 2.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  scroll-margin-top: 4.5rem;
+}
+
+.prose h3 {
+  margin-top: 2rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  scroll-margin-top: 4.5rem;
+}
+
+.prose a {
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+.prose ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.prose ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+
+.prose li + li {
+  margin-top: 0.35rem;
+}
+
+.prose :not(pre) > code {
+  border-radius: 0.35rem;
+  background: var(--muted);
+  padding: 0.125rem 0.35rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.85em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 1rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.prose .table-scroll {
+  overflow-x: auto;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.prose th,
+.prose td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.prose img {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 0.6rem;
+}
+
+/* The badges under the title of a README sit in a centred paragraph. */
+.prose p[align="center"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  text-align: left;
+}
+
+.prose p[align="center"] img {
+  border-radius: 0;
+}
+
+/* The editor of the playground fills its card. */
+.cm-editor {
+  font-size: 13px;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}

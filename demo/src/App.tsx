@@ -91,23 +91,14 @@ const DemoForm = memo(function DemoForm(props: {
   )
 })
 
-export function App(): ReactNode {
+/** The schema, the form made from it and the render counters. */
+export function DemoPanels(): ReactNode {
   const [submitted, setSubmitted] = useState<Account>()
 
   useEffect(() => watchEvents(), [])
 
   return (
-    <main className='mx-auto flex min-h-screen max-w-[1400px] flex-col gap-5 px-8 py-6'>
-      <header className='flex items-baseline gap-4'>
-        <h1 className='flex items-center gap-3 text-2xl font-semibold tracking-tight'>
-          zodify-forms
-          <Badge variant='outline'>with shadcn/ui</Badge>
-        </h1>
-        <p className='text-muted-foreground'>
-          One Zod schema renders the form. The badges count renders.
-        </p>
-      </header>
-
+    <>
       <div className='grid grid-cols-[minmax(0,1.14fr)_minmax(0,1fr)_minmax(0,0.9fr)] items-start gap-6'>
         <Card>
           <CardHeader>
@@ -142,6 +133,25 @@ export function App(): ReactNode {
           </CardContent>
         </Card>
       ) : null}
+    </>
+  )
+}
+
+/** The demo on a page of its own: what the video is recorded from. */
+export function App(): ReactNode {
+  return (
+    <main className='mx-auto flex min-h-screen max-w-[1400px] flex-col gap-5 px-8 py-6'>
+      <header className='flex items-baseline gap-4'>
+        <h1 className='flex items-center gap-3 text-2xl font-semibold tracking-tight'>
+          zodify-forms
+          <Badge variant='outline'>with shadcn/ui</Badge>
+        </h1>
+        <p className='text-muted-foreground'>
+          One Zod schema renders the form. The badges count renders.
+        </p>
+      </header>
+
+      <DemoPanels />
     </main>
   )
 }

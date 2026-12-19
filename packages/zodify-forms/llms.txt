@@ -44,7 +44,7 @@ const form = useForm({ schema, defaultValues })
 - `form.Array` lays out the rows of an array of objects: `<form.Array name="guests">{row => <><row.Field name="name" /><button type="button" onClick={row.remove}>Remove</button></>}</form.Array>`. `row.Field name` is the path inside the row; `row.index` starts at 0. For an array inside a row, nest `<form.Array name={`orders.${order.index}.items`}>`. The label, Add button and messages still come from the `array` layout component.
 - `form.reset()`, `form.reset(values)`, and `form.rhf` (the React Hook Form instance).
 - Typing renders nothing: string, number and date inputs are not controlled. Write `<input {...field} />` in those components and do not read `field.value`, unless the component must show the value itself (then it renders on every change). The spread carries `defaultValue`, so HTML rendered on a server has the values. The slots are memoized, so an owner that renders again does not render the fields.
-- For shadcn/ui, copy the bindings from https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx instead of writing them.
+- For shadcn/ui, do not write the bindings: run `npx shadcn@latest add https://paxcode-it.github.io/zodify-forms/r/zodify-forms.json`. It adds `components/forms.tsx`, which exports `forms` (`forms.Form`, `forms.useForm`) and the extra components `textarea`, `radio` and `switch` for `.meta({ component })`.
 
 ## Rules for schemas
 
@@ -93,5 +93,6 @@ export const forms = createZodifyForms({
 
 ## More
 
+- [Site](https://paxcode-it.github.io/zodify-forms/): docs, and a [playground](https://paxcode-it.github.io/zodify-forms/#/playground) that renders the schema you type.
 - [README](https://github.com/paxcode-it/zodify-forms/blob/main/packages/zodify-forms/README.md): full reference.
 - [`zod-to-fields`](https://github.com/paxcode-it/zodify-forms/blob/main/packages/zod-to-fields/README.md): the framework-free core, including `parseFormData` for reading the same form on a server.

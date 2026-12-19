@@ -95,3 +95,11 @@ publishing.
 
 The workflow can be re-run. Publishing a version that already exists on npm
 is skipped.
+
+## The site
+
+`.github/workflows/site.yml` builds `demo/` and publishes it to GitHub Pages
+on every push to `main`: https://paxcode-it.github.io/zodify-forms/. It needs Pages to be set to "GitHub
+Actions" as its source (Settings, Pages), which is done once. The site is
+not tied to package versions: it shows the READMEs and `llms.txt` files of
+`main`, so merge documentation of a feature together with its release.

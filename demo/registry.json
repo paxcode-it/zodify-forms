@@ -1,0 +1,30 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "zodify-forms",
+  "homepage": "https://paxcode-it.github.io/zodify-forms/",
+  "items": [
+    {
+      "name": "zodify-forms",
+      "type": "registry:component",
+      "title": "zodify-forms",
+      "description": "Forms generated from Zod schemas, rendered with your shadcn/ui components. Adds components/forms.tsx, which exports Form and useForm bound to Field, Input, Textarea, Select, RadioGroup, Checkbox, Switch and Button.",
+      "dependencies": ["zodify-forms", "react-hook-form", "zod"],
+      "registryDependencies": [
+        "button",
+        "checkbox",
+        "field",
+        "input",
+        "radio-group",
+        "select",
+        "switch",
+        "textarea"
+      ],
+      "files": [
+        {
+          "path": "src/forms.tsx",
+          "type": "registry:component"
+        }
+      ]
+    }
+  ]
+}

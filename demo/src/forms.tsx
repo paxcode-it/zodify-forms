@@ -10,6 +10,7 @@ import {
   createZodifyForms,
   type DateFieldProps,
   type EnumFieldProps,
+  type FileFieldProps,
   type FormErrorLayoutProps,
   inputAttributes,
   type LayoutComponents,
@@ -251,6 +252,31 @@ function CheckboxGroupField(props: MultiselectFieldProps): ReactNode {
   )
 }
 
+function FileField(props: FileFieldProps): ReactNode {
+  const { field, id, error, node } = props
+
+  return (
+    <Field data-invalid={invalid(error)}>
+      <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
+      <Input
+        id={id}
+        type='file'
+        name={field.name}
+        ref={field.ref}
+        accept={node.accept?.join(',')}
+        // A file input cannot be given a value; it only reports the choice.
+        onChange={field.onChange}
+        onBlur={field.onBlur}
+        aria-invalid={invalid(error)}
+      />
+      {props.description ? (
+        <FieldDescription>{props.description}</FieldDescription>
+      ) : null}
+      <FieldError>{error}</FieldError>
+    </Field>
+  )
+}
+
 function Group(props: ObjectLayoutProps): ReactNode {
   return (
     <FieldSet>
@@ -320,6 +346,7 @@ export const components = {
   boolean: CheckboxField,
   enum: SelectField,
   multiselect: CheckboxGroupField,
+  file: FileField,
   textarea: TextareaField,
   radio: RadioField,
   switch: SwitchField,
