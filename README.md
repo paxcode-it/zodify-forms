@@ -59,3 +59,7 @@ Project documentation (architecture, decisions, releasing, roadmap) is in [`docs
 ## License
 
 [MIT](./LICENSE)
+
+## Who makes this
+
+[PaxCode](https://paxcode.it).
