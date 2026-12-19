@@ -11,8 +11,8 @@ A monorepo for form tooling built on Zod 4 schemas.
 | Path                     | What                                                                    | Published            |
 | ------------------------ | ----------------------------------------------------------------------- | -------------------- |
 | `packages/zod-to-fields` | Framework-agnostic core: schema to field nodes, form state, parsing.    | npm, `zod-to-fields` |
-| `packages/zodify-forms`  | React layer on top of the core. Work in progress.                       | not yet              |
-| `examples`               | One schema rendered in React, Vue and Svelte (private Vite app).        | no                   |
+| `packages/zodify-forms`  | React layer: generated forms, typed slots, your components.             | not yet (private)    |
+| `examples`               | One schema rendered in React, Vue, Svelte and with `zodify-forms`.      | no                   |
 | `docs`                   | Architecture, decisions, releasing, roadmap. Start at `docs/README.md`. | no                   |
 
 ## Commands
@@ -30,12 +30,13 @@ bun run format       # Biome with fixes
 bun run changeset    # describe a change to a published package
 ```
 
-One package only: `bun test` or `bunx tsc --noEmit` inside
-`packages/zod-to-fields`; `bunx vitest run` inside `examples`.
+One package only: `bun test` and `bun run typecheck` inside a package;
+`bunx vitest run` inside `examples`. `packages/zodify-forms` tests run in
+happy-dom (`__tests__/setup.ts`).
 
-`examples` imports the built `dist` of `zod-to-fields`. After changing the
-package, run `bun run build` (or any root command, Turborepo builds first)
-before running the examples' tests.
+`examples` and `zodify-forms` import the built `dist` of the packages they
+depend on. After changing a package, run `bun run build` (or any root
+command, Turborepo builds first) before running the tests of its dependents.
 
 ## Rules
 
@@ -77,6 +78,18 @@ before running the examples' tests.
   The private `examples` workspace may use `workspace:*`.
 - **Checking lint output.** Look at the exit code of `bunx biome ci`, not
   only at its last line.
+- **`Register` is program-wide.** Augmenting `Register` in `zodify-forms`
+  types `.meta({ component })` for every file TypeScript checks together.
+  The test for it lives in its own project (`__tests__/register`).
+- **Exports from test files.** `isolatedDeclarations` rejects an exported
+  schema without a type. `zodify-forms` checks tests with a separate
+  tsconfig (`__tests__/tsconfig.json`) where the option is off.
+- **Components made in factories.** Biome's `noComponentHookFactories` is
+  right in general. The three suppressions in `zodify-forms/src/create.tsx`
+  are for functions that run once per app or once per form.
+- **Changesets for private packages** are never consumed, and a leftover
+  changeset stops the Release workflow from publishing anything. Add
+  changesets for `zodify-forms` only once it is public.
 - **Recursive schemas** are rejected on purpose (`Recursive schema at ...`).
   Cycle detection lives in `src/describe/unwrap.ts` and `describeSchema.ts`.
 
@@ -93,9 +106,19 @@ packages/zod-to-fields/
   src/form/text.ts              text of an input <-> value
   examples/html.ts              framework-free renderer shown in the README
   __tests__/                    bun test; docs.test.ts keeps docs in step with exports
+packages/zodify-forms/
+  src/index.ts                  Form and useForm bound to plain HTML, createZodifyForms
+  src/create.tsx                createZodifyForms, useForm, the slot components
+  src/render.tsx                renders a field node with React Hook Form
+  src/resolver.ts               React Hook Form resolver on top of parseFormValues
+  src/paths.ts                  finds the node for a dot path, through unions
+  src/html.tsx                  the built-in plain HTML components
+  src/types.ts                  public types, Register, typed paths
+  __tests__/readme.test.tsx     the README examples as running code
 examples/
   src/schema.ts                 the schema every example renders
   src/shared/form-state.ts      path helpers shared by the three frameworks
   src/{react,vue,svelte}/       the form components
+  src/zodify-forms/             the same form with zodify-forms
   tests/scenario.ts             one behaviour spec, run against each framework
 ```

@@ -20,6 +20,15 @@ type FormResult<Output> =
       issues: z4.$ZodIssue[]
     }
 
+/** Options of `parseFormValues` and `parseFormData`. */
+interface ParseFormOptions {
+  /**
+   * Message for a required field that was left empty. Default: `'Required'`.
+   * A message set on the schema (`z.string({ error: '...' })`) wins.
+   */
+  requiredMessage?: string
+}
+
 /** The parts of `FormData` and `URLSearchParams` that `parseFormData` uses. */
 interface FormDataLike {
   get(name: string): unknown
@@ -81,7 +90,11 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
     case 'enum':
       return state ?? empty
     default:
-      return fromText(node, typeof state === 'string' ? state : '')
+      if (state === undefined || state === null) return empty
+
+      // Inputs write text. A custom control (a slider, a date picker) may
+      // write the value itself, which is passed on as it is.
+      return typeof state === 'string' ? fromText(node, state) : state
   }
 }
 
@@ -176,9 +189,14 @@ const readState = (
 
 const validate = <Schema extends z4.$ZodType>(
   schema: Schema,
-  state: unknown
+  state: unknown,
+  { requiredMessage = 'Required' }: ParseFormOptions = {}
 ): FormResult<z4.output<Schema>> => {
-  const result = safeParse(schema, fromState(rootOf(schema), state))
+  const result = safeParse(schema, fromState(rootOf(schema), state), {
+    // Zod describes a missing value as "expected string, received
+    // undefined", which is not what a person filling in a form should read.
+    error: issue => (issue.input === undefined ? requiredMessage : undefined),
+  })
 
   if (result.success) return { success: true, data: result.data }
 
@@ -200,7 +218,8 @@ const validate = <Schema extends z4.$ZodType>(
  *
  * @returns `{ success: true, data }` with the output of the schema, or
  * `{ success: false, errors, issues }` where `errors` maps the dot path of
- * each invalid field to its first message.
+ * each invalid field to its first message. A required field that was left
+ * empty gets `options.requiredMessage` (default `'Required'`).
  *
  * @example
  * const schema = z.object({ email: z.email(), age: z.number().optional() })
@@ -213,8 +232,9 @@ const validate = <Schema extends z4.$ZodType>(
  */
 const parseFormValues = <Schema extends z4.$ZodType>(
   schema: Schema,
-  state: unknown
-): FormResult<z4.output<Schema>> => validate(schema, state)
+  state: unknown,
+  options?: ParseFormOptions
+): FormResult<z4.output<Schema>> => validate(schema, state, options)
 
 /**
  * Validates a submitted form (`FormData` or `URLSearchParams`) with its
@@ -241,9 +261,10 @@ const parseFormValues = <Schema extends z4.$ZodType>(
  */
 const parseFormData = <Schema extends z4.$ZodType>(
   schema: Schema,
-  data: FormDataLike
+  data: FormDataLike,
+  options?: ParseFormOptions
 ): FormResult<z4.output<Schema>> =>
-  validate(schema, readState(rootOf(schema), data, ''))
+  validate(schema, readState(rootOf(schema), data, ''), options)
 
-export type { FormDataLike, FormResult }
+export type { FormDataLike, FormResult, ParseFormOptions }
 export { parseFormData, parseFormValues }

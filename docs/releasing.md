@@ -49,9 +49,20 @@ Rules that keep it working:
 A trusted publisher can only be configured for a package that exists on npm.
 For a new package (for example `zodify-forms`):
 
-1. Publish the first version by hand, once, from a clean build of `main`.
-2. Configure the trusted publisher for it as above.
-3. From then on the normal flow applies.
+1. In its `package.json`: remove `"private": true`, set `"version"` to the
+   first version (for example `0.1.0`), and replace `"workspace:*"`
+   dependencies on sibling packages with a semver range (for example
+   `"zod-to-fields": "^0.2.0"`). The sibling version has to be on npm
+   already.
+2. Publish that version by hand, once, from a clean build of `main`
+   (`bun run build`, then `npm publish` in the package folder).
+3. Configure the trusted publisher for it as above.
+4. From then on the normal flow applies, with changesets.
+
+Do not add a changeset for a package while it is private. Changesets skips
+private packages and leaves such a changeset in place, and while any
+changeset is left the Release workflow keeps preparing a version instead of
+publishing.
 
 ## If a release fails
 

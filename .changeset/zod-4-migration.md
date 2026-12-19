@@ -15,6 +15,7 @@ Rewritten for Zod 4 around `describeSchema`, with helpers for form state and val
 - Errors name the path of the field and how to fix it.
 - `formValues(schema, values?)` builds the state of a form: text for inputs, booleans for checkboxes, option values for selects, nested for objects, arrays and unions.
 - `parseFormValues(schema, state)` converts that state and validates it with the schema. It returns `{ success: true, data }` typed as the output of the schema, or `{ success: false, errors, issues }` with the first message of every invalid field by dot path.
+- A required field that was left empty is reported as `Required` in place of Zod's "expected string, received undefined". The text can be changed with the `requiredMessage` option; a message set on the schema wins.
 - `parseFormData(schema, formData)` does the same for a submitted `FormData` or `URLSearchParams`, for server actions and route handlers.
 
 **Breaking changes**

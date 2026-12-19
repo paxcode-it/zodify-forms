@@ -5,4 +5,6 @@ export default defineConfig({
   format: 'esm',
   platform: 'neutral',
   dts: true,
+  publint: true,
+  attw: { profile: 'esm-only' },
 })

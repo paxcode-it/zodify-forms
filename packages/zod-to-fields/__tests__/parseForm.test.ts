@@ -72,8 +72,8 @@ describe('parseFormValues', () => {
     expect(result.errors).toEqual({
       email: 'Invalid email address',
       age: 'Too small: expected number to be >=18',
-      'account.taxId': 'Invalid input: expected string, received undefined',
-      'tags.1.name': 'Invalid input: expected string, received undefined',
+      'account.taxId': 'Required',
+      'tags.1.name': 'Required',
     })
     expect(result.issues).toHaveLength(4)
   })
@@ -99,6 +99,58 @@ describe('parseFormValues', () => {
     expect(parseField(z.string(), '').success).toBe(false)
   })
 
+  it('says Required for a required field that was left empty', () => {
+    const schema = z.object({
+      name: z.string(),
+      count: z.number(),
+      size: z.enum(['s', 'm']).optional().nonoptional(),
+      born: z.date(),
+    })
+    const result = parseFormValues(schema, {
+      name: '',
+      count: '',
+      size: undefined,
+      born: '',
+    })
+
+    expect(result).toMatchObject({
+      success: false,
+      errors: {
+        name: 'Required',
+        count: 'Required',
+        size: 'Required',
+        born: 'Required',
+      },
+    })
+  })
+
+  it('uses your message for required fields', () => {
+    const schema = z.object({ name: z.string() })
+
+    expect(
+      parseFormValues(schema, { name: '' }, { requiredMessage: 'Wymagane' })
+    ).toMatchObject({ errors: { name: 'Wymagane' } })
+    expect(
+      parseFormData(schema, new FormData(), { requiredMessage: 'Wymagane' })
+    ).toMatchObject({ errors: { name: 'Wymagane' } })
+  })
+
+  it('prefers a message set on the schema', () => {
+    const schema = z.object({
+      name: z.string({ error: 'Tell us your name' }),
+    })
+
+    expect(parseFormValues(schema, { name: '' })).toMatchObject({
+      errors: { name: 'Tell us your name' },
+    })
+  })
+
+  it('keeps the message of Zod for values of the wrong type', () => {
+    expect(parseField(z.string(), 5)).toMatchObject({
+      errors: { field: 'Invalid input: expected string, received number' },
+    })
+  })
+
   it('applies defaults to empty fields', () => {
     expect(parsedValue(z.string().default('a'), '')).toBe('a')
   })
@@ -120,6 +172,20 @@ describe('parseFormValues', () => {
     )
     expect(parseField(z.iso.datetime(), 'soon').success).toBe(false)
     expect(parseField(z.date(), 'soon').success).toBe(false)
+  })
+
+  it('accepts values a custom control wrote without text', () => {
+    const date = new Date('2026-01-02')
+
+    expect(parsedValue(z.number(), 5)).toBe(5)
+    expect(parsedValue(z.number(), 0)).toBe(0)
+    expect(parsedValue(z.date(), date)).toBe(date)
+    expect(parsedValue(z.string().optional(), undefined)).toBeUndefined()
+    expect(parsedValue(z.number().nullable(), null)).toBeNull()
+    expect(parseField(z.string(), 5)).toMatchObject({
+      success: false,
+      errors: { field: 'Invalid input: expected string, received number' },
+    })
   })
 
   it('keeps only the fields of the selected variant', () => {

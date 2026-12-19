@@ -1,0 +1,84 @@
+# zodify-forms
+
+> Generates React forms from Zod 4 schemas: the right control for every field, validation and messages from the same schema, typed values on submit. Works with built-in plain HTML controls or your own components. Built on React Hook Form and `zod-to-fields`.
+
+Install: `npm install zodify-forms react-hook-form zod` (React 19, Zod 4). Import from `'zodify-forms'`; there is no default export.
+
+## Generate a whole form
+
+```tsx
+import { z } from 'zod'
+import { Form } from 'zodify-forms'
+
+// Define the schema outside the component.
+const schema = z.object({
+  email: z.email().meta({ label: 'E-mail' }),
+  age: z.number().min(18).optional(),
+  role: z.enum(['admin', 'user']).default('user'),
+})
+
+<Form schema={schema} defaultValues={user} onSubmit={values => save(values)} />
+```
+
+`values` is the typed output of the schema. `onSubmit` runs only when the form is valid. `children` of `Form` is the text of the submit button.
+
+## Lay a form out by hand
+
+```tsx
+import { useForm } from 'zodify-forms'
+
+const form = useForm({ schema, defaultValues })
+
+<form.Root onSubmit={values => save(values)}>
+  <form.Field name="email" label="Work e-mail" />
+  <form.Fields except={['email']} />
+  <form.FormError />
+  <form.Submit>Save</form.Submit>
+</form.Root>
+```
+
+- `form.Field name` is a dot path checked by TypeScript: `"email"`, `"address.city"`, `"tags.0.name"`. For an object, array or union it renders the whole group. Props `label`, `description`, `placeholder`, `component` override the schema's metadata.
+- `form.Fields` renders all top-level fields; `only={[...]}` or `except={[...]}` picks some.
+- `form.reset()`, `form.reset(values)`, and `form.rhf` (the React Hook Form instance).
+
+## Rules for schemas
+
+- Field settings go in `.meta({ label, description, placeholder, component, hidden })`.
+- Conditional fields are a `z.discriminatedUnion()`. The form shows the choice and the fields of the selected variant. A union on `z.literal(true)` / `z.literal(false)` renders as a checkbox. Do not write show/hide logic by hand.
+- `z.array(z.object({...}))` renders rows with Add and Remove. `z.array(z.enum([...]))` renders a checkbox group.
+- Messages: `z.string({ error: 'Tell us your name' })`, `z.number().min(18, 'Adults only')`. An empty required field shows `Required`; change it with `createZodifyForms({ requiredMessage })`.
+- Unsupported types (`z.bigint()`, `z.record()`, `z.tuple()`, non-discriminated unions) throw an error that names the field. Add `.meta({ hidden: true })` to leave such a field out.
+
+## Use your own components
+
+```tsx
+import { createZodifyForms, inputAttributes, type StringFieldProps } from 'zodify-forms'
+
+function TextField({ field, id, label, description, error, node }: StringFieldProps) {
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} {...inputAttributes(node)} {...field} aria-invalid={error ? true : undefined} />
+      {description ? <p>{description}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  )
+}
+
+// Once per app. Use forms.Form and forms.useForm from then on.
+export const forms = createZodifyForms({
+  components: { string: TextField, textarea: Textarea },
+  layout: { submit: SubmitButton },
+})
+```
+
+- Keys of `components`: `string`, `number`, `date`, `boolean`, `enum`, `multiselect`. Kinds you leave out use plain HTML (`htmlComponents`). Extra keys are selected with `.meta({ component: 'textarea' })` or `<form.Field component="textarea" />`.
+- Prop types: `StringFieldProps`, `NumberFieldProps`, `DateFieldProps`, `BooleanFieldProps`, `EnumFieldProps`, `MultiselectFieldProps`. Each has `field` (`name`, `value`, `onChange`, `onBlur`, `ref`), `id`, `label`, `description`, `placeholder`, `required`, `error`, `node`.
+- `field.onChange` accepts a value or a native change event, so `<input {...field} />` works. For number and date fields `field.value` is the text of the input; do not convert it yourself. A custom control may call `field.onChange(5)` or `field.onChange(new Date())`.
+- For enums, options are in `node.options` (`{ label, value }`); `field.value` is the selected option's value.
+- Keys of `layout`: `object`, `array`, `submit`, `formError` (`htmlLayout` holds the defaults). `ArrayLayoutProps` has `rows` (`key`, `index`, `children`, `remove`) and `append`.
+
+## More
+
+- [README](https://github.com/paxcode-it/zodify-forms/blob/main/packages/zodify-forms/README.md): full reference.
+- [`zod-to-fields`](https://github.com/paxcode-it/zodify-forms/blob/main/packages/zod-to-fields/README.md): the framework-free core, including `parseFormData` for reading the same form on a server.
