@@ -88,6 +88,13 @@ command, Turborepo builds first) before running the tests of its dependents.
 - **Components made in factories.** Biome's `noComponentHookFactories` is
   right in general. The suppressions in `zodify-forms/src/create.tsx`
   are for functions that run once per app or once per form.
+- **`defaultValue` of a node is a getter.** Spreading a node, or
+  `JSON.stringify(node)`, calls the default function of the schema. Compare
+  nodes without that key, and read a default through `readDefault`
+  (`zod-to-fields/src/form/formValues.ts`), which notices computed ones.
+- **A file input cannot be controlled.** The form empties it or hands it a
+  file through the element from `field.ref` (`useFileInput`); a component
+  that does not pass `ref` on keeps showing a dropped file.
 - **React Hook Form hands out new objects.** `useWatch` returns a new value
   whenever the form reports anything, not only when the value changed. An
   effect that depends on it has to compare by content (`useRevalidation`).

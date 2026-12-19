@@ -131,3 +131,109 @@ describe('rows posted with gaps in their indexes', () => {
     })
   })
 })
+
+describe('found in the review of 0.3', () => {
+  it('an untouched optional group with a computed default is no value', () => {
+    let count = 0
+    const schema = z.object({
+      meta: z
+        .object({
+          id: z.string().default(() => `id-${++count}`),
+          name: z.string(),
+        })
+        .optional(),
+    })
+
+    expect(parseFormValues(schema, formValues(schema))).toEqual({
+      success: true,
+      data: {},
+    })
+    // Filling in another field of the group makes it a value again.
+    expect(
+      parseFormValues(schema, { meta: { id: 'id-9', name: 'Jane' } })
+    ).toEqual({ success: true, data: { meta: { id: 'id-9', name: 'Jane' } } })
+  })
+
+  it('a default that follows the clock does not make a group touched', async () => {
+    const schema = z.object({
+      visit: z
+        .object({
+          at: z.iso.datetime().default(() => new Date().toISOString()),
+          who: z.string(),
+        })
+        .optional(),
+    })
+    const state = formValues(schema)
+
+    await new Promise(resolve => setTimeout(resolve, 5))
+
+    expect(parseFormValues(schema, state)).toEqual({ success: true, data: {} })
+  })
+
+  it('a changed fixed default still makes its group a value', () => {
+    const schema = z.object({
+      shipping: z
+        .object({
+          method: z.enum(['standard', 'express']).default('standard'),
+          address: z.string(),
+        })
+        .optional(),
+    })
+
+    expect(parseFormValues(schema, formValues(schema))).toEqual({
+      success: true,
+      data: {},
+    })
+    expect(
+      parseFormValues(schema, { shipping: { method: 'express', address: '' } })
+    ).toMatchObject({
+      success: false,
+      errors: { 'shipping.address': 'Required' },
+    })
+  })
+
+  it('the default of a node can be set', () => {
+    const [node] = describeSchema(
+      z.object({ role: z.string().default('user') })
+    ).fields
+
+    if (node) node.defaultValue = 'admin'
+
+    expect(node?.defaultValue).toBe('admin')
+  })
+
+  it('an intersection lists a key once, as a field when one side shows it', () => {
+    const node = describeSchema(
+      z
+        .object({ id: z.string().meta({ hidden: true }), name: z.string() })
+        .and(z.object({ id: z.string(), age: z.number() }))
+    )
+
+    expect(node).toMatchObject({
+      kind: 'object',
+      fields: [{ key: 'name' }, { key: 'id' }, { key: 'age' }],
+    })
+    expect(node).not.toHaveProperty('hiddenKeys')
+  })
+
+  it('an intersection leaves the discriminator to the union', () => {
+    const node = describeSchema(
+      z
+        .object({ type: z.string(), email: z.email() })
+        .and(
+          z.discriminatedUnion('type', [
+            z.object({ type: z.literal('a') }),
+            z.object({ type: z.literal('b'), extra: z.string() }),
+          ])
+        )
+    )
+
+    expect(node).toMatchObject({
+      kind: 'union',
+      variants: [
+        { value: 'a', fields: [{ key: 'email' }] },
+        { value: 'b', fields: [{ key: 'email' }, { key: 'extra' }] },
+      ],
+    })
+  })
+})

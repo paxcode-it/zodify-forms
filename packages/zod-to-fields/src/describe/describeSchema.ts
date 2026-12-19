@@ -352,16 +352,25 @@ const describeFile = (base: NodeBase, schema: z4.$ZodType): FileNode => {
   return node
 }
 
-/** Fields of both sides; a key on both sides keeps its first place. */
-const mergeFields = (first: Described, second: Described): Described => {
+/**
+ * Fields of both sides. A key on both sides keeps its first place, and a
+ * key that one side hides and the other shows is a field. `skipKey` is the
+ * discriminator of a union on the other side, which that union describes.
+ */
+const mergeFields = (
+  first: Described,
+  second: Described,
+  skipKey?: string
+): Described => {
   const keys = new Set(first.fields.map(({ key }) => key))
   const fields = [
     ...first.fields,
     ...second.fields.filter(({ key }) => !keys.has(key)),
-  ]
+  ].filter(({ key }) => key !== skipKey)
+  const shown = new Set(fields.map(({ key }) => key))
   const hiddenKeys = [
     ...new Set([...(first.hiddenKeys ?? []), ...(second.hiddenKeys ?? [])]),
-  ]
+  ].filter(key => !shown.has(key) && key !== skipKey)
 
   return hiddenKeys.length > 0 ? { fields, hiddenKeys } : { fields }
 }
@@ -369,7 +378,8 @@ const mergeFields = (first: Described, second: Described): Described => {
 /**
  * `a.and(b)`: two objects are one object, and an object with a
  * discriminated union is that union with the fields of the object in every
- * variant.
+ * variant. Wrappers on a side are looked through; a `.default()` belongs
+ * on the intersection, not on one of its sides.
  */
 const describeIntersection = (
   base: NodeBase,
@@ -392,7 +402,7 @@ const describeIntersection = (
       discriminator: { ...right.discriminator, required: base.required },
       variants: right.variants.map(variant => ({
         value: variant.value,
-        ...mergeFields(left, variant),
+        ...mergeFields(left, variant, right.discriminator.key),
       })),
     }
   }
@@ -404,7 +414,7 @@ const describeIntersection = (
       discriminator: { ...left.discriminator, required: base.required },
       variants: left.variants.map(variant => ({
         value: variant.value,
-        ...mergeFields(variant, right),
+        ...mergeFields(variant, right, left.discriminator.key),
       })),
     }
   }
@@ -509,6 +519,15 @@ const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
       enumerable: true,
       configurable: true,
       get: (): unknown => withDefault._zod.def.defaultValue,
+      // Assigning a value replaces the getter, as on a plain object.
+      set(value: unknown) {
+        Object.defineProperty(node, 'defaultValue', {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value,
+        })
+      },
     })
   }
 

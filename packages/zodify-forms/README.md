@@ -258,6 +258,25 @@ layout component, which gets what you returned as the `children` of each
 row. `name` has to be an array of objects, and both names are checked
 against the schema. `row` has `Field`, `index` (from 0) and `remove()`.
 
+An array inside a row is laid out the same way, by its full name. Each
+`Field` stays bound to its own row:
+
+```tsx
+;<form.Array name='orders'>
+  {order => (
+    <>
+      <order.Field name='customer' />
+      <form.Array name={`orders.${order.index}.items`}>
+        {item => <item.Field name='product' />}
+      </form.Array>
+    </>
+  )}
+</form.Array>
+```
+
+In a discriminated union, `form.Array` renders nothing while the selected
+variant has no rows under that name.
+
 ## Your own components
 
 Bind your components once and use the returned `Form` and `useForm`
@@ -378,7 +397,8 @@ A file component passes the change event of its `<input type="file">`, or a
 `File` (from a drop zone, for example), to `field.onChange`. A browser does
 not let a script fill a file input, so the input is not given a value;
 `node.accept`, `node.minSize` and `node.maxSize` carry the limits of the
-schema.
+schema. Pass `field.ref` to the input: the form uses it to empty the input
+when the file is dropped by a reset or a removed row.
 
 `inputAttributes(node)` returns the attributes of an `<input>` for a string,
 number or date field: `type`, `min`, `max`, `step`, `minLength`, `maxLength`.
@@ -454,6 +474,9 @@ gets no `defaultValue`, because React accepts only one of the two: read
 `value` before you spread, as in
 `const { value } = field` followed by `<input {...field} value={value} />`.
 
+A `z.iso.datetime()` field is shown in local time, which on a server is the
+time zone of the server until the page hydrates in the browser.
+
 The slots of `useForm` are memoized, so when the component that owns the
 form renders again, fields whose props did not change are left alone. Pass
 `only` and `except` inline if you like: they are compared by what they list.
@@ -507,8 +530,10 @@ field is edited; a message for a field that is not on screen is shown by
 
 ### Checks that need the server
 
-A schema may have async checks. They run when the form is submitted, and
-again on every change of a field that shows a message:
+A schema may have async checks. They run with the rest of the validation:
+when the form is submitted and, once it has been submitted, on every change
+of any field. A check that asks a server should be cheap or remember its
+answers, or it is asked on every keystroke.
 
 ```ts
 z.object({

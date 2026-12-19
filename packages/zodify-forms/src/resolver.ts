@@ -4,11 +4,26 @@ import { type FieldNode, parseFormValuesAsync } from 'zod-to-fields'
 
 import { locate } from '@/paths'
 
+/** A message that the form shows for a field that is not on screen. */
+type Orphan = {
+  /** The text kept by React Hook Form: `"<label>: <message>"`. */
+  text: string
+  label: string
+  message: string
+  /** Path of the field in the schema, with `*` for array items. */
+  path: string
+}
+
 /** What decides where a message is shown. */
 type Placement = {
   root: FieldNode
   /** Paths that are on screen right now, with how many views show each. */
   shown: Map<string, number>
+  /**
+   * Set when the message of the form is that of a field off screen, so the
+   * label and the message can still be translated one by one.
+   */
+  orphan: { current?: Orphan | undefined }
 }
 
 type Source = Placement & {
@@ -31,12 +46,12 @@ const CONTAINERS = new Set(['object', 'union', 'array'])
  * @param errors Messages by dot path, with `''` for the form as a whole.
  */
 const placeMessages = (
-  { root, shown }: Placement,
+  { root, shown, orphan: orphanOfForm }: Placement,
   errors: Record<string, unknown>
 ): Array<[target: string, message: string]> => {
   const placed: Array<[string, string]> = []
   let formMessage: string | undefined
-  let orphan: string | undefined
+  let orphan: Orphan | undefined
 
   for (const [path, message] of Object.entries(errors)) {
     if (typeof message !== 'string') continue
@@ -49,7 +64,14 @@ const placeMessages = (
     const node = locate(root, path).found?.node
 
     if (!shown.has(path)) {
-      orphan ??= `${node?.label ?? path}: ${message}`
+      const label = node?.label ?? path
+
+      orphan ??= {
+        text: `${label}: ${message}`,
+        label,
+        message,
+        path: node?.path ?? path,
+      }
       continue
     }
 
@@ -59,7 +81,8 @@ const placeMessages = (
     ])
   }
 
-  formMessage ??= orphan
+  orphanOfForm.current = formMessage === undefined ? orphan : undefined
+  formMessage ??= orphan?.text
 
   if (formMessage !== undefined) placed.push(['root', formMessage])
 
@@ -94,5 +117,5 @@ const createResolver =
     return { values: {}, errors }
   }
 
-export type { Placement }
+export type { Orphan, Placement }
 export { createResolver, placeMessages }

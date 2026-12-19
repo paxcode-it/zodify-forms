@@ -4,6 +4,28 @@ Why things are the way they are. Newest first. Add an entry when a choice
 would otherwise be questioned later; change an entry only to mark it as
 replaced.
 
+## 2026-12-19: a computed default does not make a group "touched"
+
+An optional object is left out when it is still as `formValues` made it.
+Defaults are read for every form now, so for `.default(() => uuid())` there
+is no value to compare with: the group always looked touched, and a form
+with an empty required field next to it could not be submitted. The core
+remembers the last default it read from each node; a default that changes
+between reads is computed, and such a field is skipped in the comparison.
+A fixed default is still compared, so choosing another option does make
+the group a value. What stays open: a default that follows the clock,
+parsed on a server that has never built the form (`parseFormData` in a
+fresh process), looks fixed there.
+
+## 2026-12-19: `row.Field` is bound to its row, not to its place
+
+The first version found the row of a `row.Field` through React context,
+which gave one component for all rows. Inside a nested `form.Array`, the
+field of the outer row then bound to the inner row and edited the wrong
+value without any error. Now there is one component per row path, cached
+for the life of the form. The cost: when a row is removed, the fields of
+the rows after it are mounted again, because their paths change.
+
 ## 2026-12-19: `onSubmit` returns the messages of the server
 
 Showing "already registered" needed a way in for messages that the schema

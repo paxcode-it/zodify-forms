@@ -17,12 +17,16 @@ request (see [Releasing](./releasing.md)).
 - **Several files in one control.** `z.array(z.file())` renders one file
   input per item; a `multiple` input (or a drop zone) for the whole array
   needs a component kind of its own. `parseFormData` already reads it.
-- **Nested `row.Array`.** `form.Array` lays out the rows of one array; an
-  array inside a row is rendered whole with `<row.Field>`.
 - **Known gaps.** Typed names of fields skip the check for
   `.meta({ hidden: true })` (see [Decisions](./decisions.md)); `Add` has
   no name of its own beyond the legend of its list; `z.iso.datetime()` is
-  read in the time zone of the machine that parses the form.
+  read and shown in the time zone of the machine that does it, which for
+  server-rendered HTML is the server; a `.default()` on one side of an
+  intersection is not used; a default that follows the clock looks fixed
+  to `parseFormData` in a fresh process.
+- **Async checks per field.** After the first submit every change
+  validates the whole schema, async checks included. Validating only the
+  field that changed needs support in the core.
 
 ## Later, if asked for
 

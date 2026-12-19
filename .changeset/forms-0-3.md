@@ -12,9 +12,11 @@ translation.
   until the page hydrated.
 - `onSubmit` can return `{ errors }` to show messages that only the server
   knows, by dot path, with `''` for the form. A server action that returns
-  the `errors` of `parseFormData` can be passed as it is.
+  the `errors` of `parseFormData` can be passed as it is. `onSubmit` may
+  now return anything; before, TypeScript accepted only `void`.
 - `form.Array` lays out the rows of an array of objects by hand, with a
-  typed `row.Field`, `row.index` and `row.remove`.
+  typed `row.Field`, `row.index` and `row.remove`. It nests for arrays
+  inside rows.
 - `z.file()` renders a file input; bind your own with the `file` component
   and `FileFieldProps`.
 - `createZodifyForms({ useTranslate })` translates labels, descriptions,

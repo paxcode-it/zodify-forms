@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useContext, useMemo, useState } from 'react'
+import { memo, type ReactNode, useMemo, useState } from 'react'
 import {
   type FieldValues,
   useFormState,
@@ -18,7 +18,6 @@ import {
   type Overrides,
   type Row,
   RowArrayView,
-  RowPath,
   untranslated,
 } from '@/render'
 import { createResolver, placeMessages } from '@/resolver'
@@ -186,6 +185,10 @@ function ArrayView({
     (node.element.kind === 'object' || node.element.kind === 'union')
 
   if (!rows) {
+    // In a union, another variant may have rows under this name. The
+    // selected one does not, so there is nothing to lay out right now.
+    if (locate(instance.root, name).guards.length > 0) return null
+
     const actual =
       node.kind === 'array'
         ? `an array of ${node.element.kind}`
@@ -232,11 +235,19 @@ function FormErrorView({ instance }: { instance: Instance }): ReactNode {
   const { errors } = useFormState({ control: instance.rhf.control })
   const translate = instance.useTranslate()
   const message = errors.root?.message
+  const orphan = instance.orphan.current
   const Layout = instance.layout.formError
 
-  return message ? (
-    <Layout message={translate(message, { type: 'error', path: '' })} />
-  ) : null
+  if (!message) return null
+
+  // A message about a field that is not on screen is made of its label
+  // and its message, which are translated as they would be in the field.
+  const text =
+    orphan && orphan.text === message
+      ? `${translate(orphan.label, { type: 'label', path: orphan.path })}: ${translate(orphan.message, { type: 'error', path: orphan.path })}`
+      : translate(message, { type: 'error', path: '' })
+
+  return <Layout message={text} />
 }
 
 function SubmitView({
@@ -286,23 +297,36 @@ const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => {
     (before, after) =>
       sameList(before.only, after.only) && sameList(before.except, after.except)
   )
-  // A field of the row it is rendered in: the row gives the start of the
-  // path, so one component serves every row and keeps its identity.
-  // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
-  const RowField = memo((props: Overrides & { name: string }) => (
-    <FieldView
-      instance={instance}
-      {...props}
-      name={joinPath(useContext(RowPath), props.name)}
-    />
-  ))
+  // The `Field` of a row: one component per row path, kept for as long as
+  // the form lives. It is bound to its row and not to the place it is
+  // rendered in, so the field of an outer row works inside an inner array.
+  type RowField = (props: Overrides & { name: string }) => ReactNode
+  const rowFields = new Map<string, RowField>()
+  const rowField = (rowPath: string): RowField => {
+    let Component = rowFields.get(rowPath)
+
+    if (!Component) {
+      Component = memo((props: Overrides & { name: string }) => (
+        <FieldView
+          instance={instance}
+          {...props}
+          name={joinPath(rowPath, props.name)}
+        />
+      )) as unknown as RowField
+      rowFields.set(rowPath, Component)
+    }
+
+    return Component
+  }
   // Not memoized: the function that lays out a row is new on every render.
   // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
   const Rows = (
     props: Overrides & { name: string; children: (row: never) => ReactNode }
   ): ReactNode => (
     <ArrayView instance={instance} {...props}>
-      {row => props.children({ ...row, Field: RowField } as never)}
+      {({ index, path, remove }) =>
+        props.children({ index, remove, Field: rowField(path) } as never)
+      }
     </ArrayView>
   )
   // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
@@ -426,6 +450,7 @@ const createZodifyForms = <
       root,
       requiredMessage: options.requiredMessage,
       shown: new Map<string, number>(),
+      orphan: {},
     }))
 
     source.schema = schema
@@ -448,6 +473,7 @@ const createZodifyForms = <
         components,
         layout,
         shown: source.shown,
+        orphan: source.orphan,
         useTranslate,
       }
 

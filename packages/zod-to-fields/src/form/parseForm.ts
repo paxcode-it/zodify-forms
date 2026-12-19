@@ -4,8 +4,11 @@ import { $ZodAsyncError, safeParse, safeParseAsync } from 'zod/v4/core'
 import type { EnumNode, FieldNode } from '@/describe/types'
 import {
   type Group,
+  hasComputedDefault,
   isFile,
+  isPlain,
   isRecord,
+  isSame,
   optionValue,
   rootOf,
   toState,
@@ -46,11 +49,6 @@ interface FormDataLike {
 const childPath = (parent: string, key: string | number): string =>
   parent ? `${parent}.${key}` : String(key)
 
-/** An object written as `{ ... }`, not a `Date` or a `File`. */
-const isPlain = (value: unknown): value is Record<string, unknown> =>
-  isRecord(value) &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value))
-
 /** Nothing was filled in: unset, unchecked, or made only of such values. */
 const isBlank = (value: unknown): boolean => {
   if (value === undefined || value === null || value === false) return true
@@ -60,20 +58,26 @@ const isBlank = (value: unknown): boolean => {
   return false
 }
 
-/** The same values, whatever the order of keys. Dates compare by time. */
-const isSame = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true
-  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+/**
+ * The state of a group as `formValues` makes it from nothing: on its
+ * defaults and first options. A field whose default is computed for every
+ * form takes the value it has in `state`, because no other value of it can
+ * be recognized as "still the default".
+ */
+const untouchedState = (group: Group, state: unknown): unknown => {
+  const record = isRecord(state) ? state : {}
+  const fresh: Record<string, unknown> = {}
 
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => isSame(item, b[i]))
+  for (const field of group.fields) {
+    fresh[field.key] =
+      field.kind === 'object' && !('defaultValue' in field)
+        ? untouchedState(field, record[field.key])
+        : hasComputedDefault(field)
+          ? record[field.key]
+          : toState(field, undefined)
   }
 
-  if (!isPlain(a) || !isPlain(b)) return false
-
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
-    isSame(a[key], b[key])
-  )
+  return fresh
 }
 
 const fieldsFromState = (
@@ -107,10 +111,7 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
       // An optional group that was left untouched is "no value", not an
       // object with missing fields. Untouched means empty, or still as
       // `formValues` made it: on its defaults and first options.
-      const untouched = fieldsFromState(
-        node,
-        toState({ ...node, defaultValue: undefined }, undefined)
-      )
+      const untouched = fieldsFromState(node, untouchedState(node, state))
 
       return isSame(value, untouched) ? empty : value
     }

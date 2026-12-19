@@ -462,3 +462,140 @@ describe('form.Array', () => {
     expect([arrays, values, Typed]).toHaveLength(3)
   })
 })
+
+describe('found in the review of 0.3', () => {
+  it('row.Field of an outer row keeps its row inside a nested form.Array', async () => {
+    const schema = z.object({
+      orders: z.array(
+        z.object({
+          name: z.string(),
+          items: z.array(z.object({ name: z.string() })),
+        })
+      ),
+    })
+    const onSubmit = mock()
+
+    function Example(): React.ReactNode {
+      const form = useForm({
+        schema,
+        defaultValues: {
+          orders: [{ name: 'ORDER', items: [{ name: 'ITEM' }] }],
+        },
+      })
+
+      return (
+        <form.Root onSubmit={onSubmit}>
+          <form.Array name='orders'>
+            {order => (
+              <form.Array name={`orders.${order.index}.items`}>
+                {item => (
+                  <>
+                    <order.Field name='name' label='Order name' />
+                    <item.Field name='name' label='Item name' />
+                  </>
+                )}
+              </form.Array>
+            )}
+          </form.Array>
+          <form.Submit />
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Example />)
+
+    expect(input('Order name').value).toBe('ORDER')
+    expect(input('Order name').name).toBe('orders.0.name')
+    expect(input('Item name').value).toBe('ITEM')
+
+    await user.type(input('Order name'), '!')
+    await submit(user)
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        orders: [{ name: 'ORDER!', items: [{ name: 'ITEM' }] }],
+      })
+    )
+  })
+
+  it('form.Array for rows that only one variant has renders nothing in the other', async () => {
+    const schema = z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('list'),
+        items: z.array(z.object({ a: z.string() })),
+      }),
+      z.object({ kind: z.literal('text'), items: z.string() }),
+    ])
+
+    function Example(): React.ReactNode {
+      const form = useForm({
+        schema,
+        defaultValues: { kind: 'list', items: [{}] },
+      })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.Field name='kind' />
+          <form.Array name='items'>{row => <row.Field name='a' />}</form.Array>
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Example />)
+
+    expect(input('A')).toBeTruthy()
+
+    await user.selectOptions(screen.getByLabelText('Kind'), 'text')
+
+    await waitFor(() => expect(screen.queryByLabelText('A')).toBeNull())
+  })
+
+  it('types form.Array names under keys written as numbers', () => {
+    const schema = z.object({
+      1: z.array(z.object({ a: z.string() })),
+      g: z.object({ 2: z.array(z.object({ a: z.string() })) }),
+    })
+    const names: ArrayFieldName<typeof schema>[] = ['1', 'g.2']
+
+    expect(names).toHaveLength(2)
+  })
+
+  it('translates the label and the message of a field that is not on screen', async () => {
+    const calls: Parameters<Translate>[] = []
+    const forms = createZodifyForms({
+      useTranslate: () => (text, info) => {
+        calls.push([text, info])
+
+        return info.type === 'label' ? 'Tajny kod' : 'Wymagane'
+      },
+    })
+    const schema = z.object({
+      rows: z.array(z.object({ code: z.string() })),
+    })
+
+    function Example(): React.ReactNode {
+      const form = forms.useForm({ schema, defaultValues: { rows: [{}] } })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.FormError />
+          <form.Submit />
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Example />)
+
+    await submit(user)
+
+    await waitFor(() => expect(alerts()).toEqual(['Tajny kod: Wymagane']))
+    expect(calls).toContainEqual([
+      'Code',
+      { type: 'label', path: 'rows.*.code' },
+    ])
+    expect(calls).toContainEqual([
+      'Required',
+      { type: 'error', path: 'rows.*.code' },
+    ])
+  })
+})

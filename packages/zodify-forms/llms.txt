@@ -41,7 +41,7 @@ const form = useForm({ schema, defaultValues })
 
 - `form.Field name` is a dot path checked by TypeScript: `"email"`, `"address.city"`, `"tags.0.name"`. For an object, array or union it renders the whole group. Props `label`, `description`, `placeholder`, `component` override the schema's metadata.
 - `form.Fields` renders all top-level fields; `only={[...]}` or `except={[...]}` picks some.
-- `form.Array` lays out the rows of an array of objects: `<form.Array name="guests">{row => <><row.Field name="name" /><button type="button" onClick={row.remove}>Remove</button></>}</form.Array>`. `row.Field name` is the path inside the row; `row.index` starts at 0. The label, Add button and messages still come from the `array` layout component.
+- `form.Array` lays out the rows of an array of objects: `<form.Array name="guests">{row => <><row.Field name="name" /><button type="button" onClick={row.remove}>Remove</button></>}</form.Array>`. `row.Field name` is the path inside the row; `row.index` starts at 0. For an array inside a row, nest `<form.Array name={`orders.${order.index}.items`}>`. The label, Add button and messages still come from the `array` layout component.
 - `form.reset()`, `form.reset(values)`, and `form.rhf` (the React Hook Form instance).
 - Typing renders nothing: string, number and date inputs are not controlled. Write `<input {...field} />` in those components and do not read `field.value`, unless the component must show the value itself (then it renders on every change). The spread carries `defaultValue`, so HTML rendered on a server has the values. The slots are memoized, so an owner that renders again does not render the fields.
 - For shadcn/ui, copy the bindings from https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx instead of writing them.
@@ -57,7 +57,7 @@ const form = useForm({ schema, defaultValues })
 - Fields shared by every variant: `z.object({ email: z.email() }).and(z.discriminatedUnion('type', [...]))`. They keep their values when the choice changes.
 - `z.array(z.object({...}))` renders rows with Add and Remove. `z.array(z.enum([...]))` renders a checkbox group.
 - `z.file()` renders a file input (`accept` from `.mime([...])`); the submitted value is a `File`.
-- Async checks (`z.email().refine(async email => ...)`) work: validation is awaited on submit.
+- Async checks (`z.email().refine(async email => ...)`) work: validation is awaited on submit. After the first submit the whole schema is validated on every change, so make such a check cheap or cache its answers.
 - Messages: `z.string({ error: 'Tell us your name' })`, `z.number().min(18, 'Adults only')`. An empty required field shows `Required`; change it with `createZodifyForms({ requiredMessage })`.
 - Unsupported types (`z.bigint()`, `z.record()`, `z.tuple()`, non-discriminated unions) throw an error that names the field. Add `.meta({ hidden: true })` to leave such a field out.
 

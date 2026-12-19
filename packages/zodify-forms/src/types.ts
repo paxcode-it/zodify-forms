@@ -221,8 +221,12 @@ type Step<Values, Name extends string> = Values extends readonly (infer Item)[]
   ? Name extends `${number}`
     ? NonNullable<Item>
     : never
-  : Name extends keyof Values
-    ? NonNullable<Values[Name]>
+  : Values extends object
+    ? {
+        [Item in Key<Values>]: `${Item}` extends Name
+          ? NonNullable<Values[Item]>
+          : never
+      }[Key<Values>]
     : never
 
 /** The value at a dot path of `Values`. */
@@ -233,18 +237,20 @@ type ValueAt<
   ? ValueAt<Step<Values, Head>, Rest>
   : Step<Values, Name>
 
-/** The rows of the array at `Name`; `never` when it has no rows. */
-type RowAt<Values, Name extends string> = [ValueAt<Values, Name>] extends [
-  never,
-]
-  ? never
-  : ValueAt<Values, Name> extends readonly (infer Item)[]
-    ? NonNullable<Item> extends Atom | readonly unknown[]
-      ? never
-      : NonNullable<Item> extends object
-        ? NonNullable<Item>
-        : never
-    : never
+/** The rows of a value that is an array of objects; `never` for others. */
+type Rows<Value> = Value extends readonly (infer Item)[]
+  ? NonNullable<Item> extends Atom | readonly unknown[]
+    ? never
+    : NonNullable<Item> extends object
+      ? NonNullable<Item>
+      : never
+  : never
+
+/**
+ * The rows of the array at `Name`; `never` when it has no rows. Across the
+ * variants of a union, one variant with rows under that name is enough.
+ */
+type RowAt<Values, Name extends string> = Rows<ValueAt<Values, Name>>
 
 /** The name of a field of the schema, as a dot path. */
 type FieldName<Schema extends z4.$ZodType> = Path<NonNullable<z4.input<Schema>>>
@@ -321,8 +327,8 @@ type FormElementProps = Omit<
 >
 
 /**
- * What `onSubmit` may return to show messages that only the server knows,
- * such as "already registered". Anything else it returns is ignored.
+ * What `onSubmit` returns (or resolves to) to show messages that only the
+ * server knows, such as "already registered".
  */
 interface SubmitResult {
   /**
@@ -330,17 +336,17 @@ interface SubmitResult {
    * with `''` for the form as a whole: the `errors` of `parseFormData`.
    */
   errors?: Record<string, string> | undefined
-  [key: string]: unknown
 }
 
 /**
- * Called with the output of the schema when the form is valid. Return
- * `{ errors }` (or a promise of it) to show messages from the server.
+ * Called with the output of the schema when the form is valid. To show
+ * messages from the server, return a `SubmitResult` (`{ errors }`) or a
+ * promise of one. Anything else it returns is ignored, so a server action
+ * can be passed as it is, whatever its result type.
  */
 type SubmitHandler<Schema extends z4.$ZodType> = (
   values: z4.output<Schema>
-  // biome-ignore lint/suspicious/noConfusingVoidType: a handler that returns nothing is the common case
-) => void | SubmitResult | Promise<void | SubmitResult>
+) => unknown
 
 interface RootSlotProps<Schema extends z4.$ZodType> extends FormElementProps {
   /**

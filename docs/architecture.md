@@ -137,7 +137,9 @@ plus React Hook Form wiring.
   that starts a value subscription only when a component reads it, and
   `field.defaultValue` puts the starting text into HTML rendered on a
   server),
-  `ChoiceView` for booleans, enums and files (`useController`), `RowArrayView` (`useFieldArray`, for arrays
+  `ChoiceView` for booleans, enums and files (`useController`; for a file
+  it also keeps the input in step with the value through the element it
+  gets from `field.ref`), `RowArrayView` (`useFieldArray`, for arrays
   of objects and unions), `ValueArrayView` (an array of plain values is one
   form value), `MultiselectView` (array of enums) and `UnionContents`
   (`useWatch` on the discriminator, then the fields of that variant).
@@ -156,9 +158,9 @@ plus React Hook Form wiring.
   that always reads the current schema and node tree. `Field` resolves its
   dot path with `locate` (`paths.ts`); a path through a union is watched so
   the field disappears when its variant is not selected. `Array` renders
-  `RowArrayView` with a function for the rows; `row.Field` is one component
-  per form that reads the path of its row from context (`RowPath`), so it
-  keeps its identity when rows move. The slots are
+  `RowArrayView` with a function for the rows; `row.Field` is one memoized
+  component per row path (`rowField` in `create.tsx`), bound to that row
+  wherever it is rendered. The slots are
   memoized (`Fields` compares `only` and `except` by content), so a render
   of the component that owns the form does not reach the fields; a field
   renders through its own React Hook Form subscription.

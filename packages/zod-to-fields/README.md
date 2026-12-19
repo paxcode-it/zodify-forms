@@ -359,7 +359,9 @@ input is no value at all, not an empty string.
 
 A field with `.default()` cannot be submitted empty: Zod fills the default
 in. A default given as a function, such as `.default(() => new Date())`, is
-called for every form that `formValues` builds.
+called for every form that `formValues` builds. In an optional object, a
+field with such a computed default does not count as filled in: the object
+is still "untouched" until another of its fields is.
 
 `data` is typed as the output of the schema. `errors` maps the dot path of
 each invalid field (`'tags.0.name'`) to its first message; issues of the form

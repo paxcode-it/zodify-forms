@@ -35,6 +35,63 @@ const isFile = (value: unknown): boolean =>
   value instanceof Blob &&
   !(value.size === 0 && (value as { name?: string }).name === '')
 
+/** An object written as `{ ... }`, not a `Date` or a `File`. */
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  isRecord(value) &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value))
+
+/** The same values, whatever the order of keys. Dates compare by time. */
+const isSame = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => isSame(item, b[i]))
+  }
+
+  if (!isPlain(a) || !isPlain(b)) return false
+
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
+    isSame(a[key], b[key])
+  )
+}
+
+/** The last default read from each node, and the nodes it changed for. */
+const lastDefaults = new WeakMap<FieldNode, unknown>()
+const computedDefaults = new WeakSet<FieldNode>()
+
+/**
+ * The default of a node. Remembers what it was last time: a default that
+ * changes between reads is computed (`.default(() => crypto.randomUUID())`,
+ * `.default(() => new Date())`), which `hasComputedDefault` reports.
+ */
+const readDefault = (node: FieldNode): unknown => {
+  const value = node.defaultValue
+
+  if (lastDefaults.has(node) && !isSame(lastDefaults.get(node), value)) {
+    computedDefaults.add(node)
+  }
+
+  lastDefaults.set(node, value)
+
+  return value
+}
+
+/**
+ * Whether the default of a node is computed anew for every form. Then
+ * nobody can tell whether a value in the form is still "the default".
+ */
+const hasComputedDefault = (node: FieldNode): boolean => {
+  if (!('defaultValue' in node)) return false
+
+  // Two reads catch a counter or a random id; a default that follows the
+  // clock was caught when the form was built some time ago.
+  readDefault(node)
+  readDefault(node)
+
+  return computedDefaults.has(node)
+}
+
 /** The fields of an object or of a union variant. */
 type Group = Pick<ObjectNode, 'fields' | 'hiddenKeys'>
 
@@ -76,7 +133,7 @@ const fieldsState = (
 
 const toState = (node: FieldNode, given: unknown): unknown => {
   // Only a missing value gets the default: `null` was chosen on purpose.
-  const value = given === undefined ? node.defaultValue : given
+  const value = given === undefined ? readDefault(node) : given
 
   switch (node.kind) {
     case 'object':
@@ -158,4 +215,14 @@ function formValues(
 }
 
 export type { Group }
-export { formValues, isFile, isRecord, optionValue, rootOf, toState }
+export {
+  formValues,
+  hasComputedDefault,
+  isFile,
+  isPlain,
+  isRecord,
+  isSame,
+  optionValue,
+  rootOf,
+  toState,
+}

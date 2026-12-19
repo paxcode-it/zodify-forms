@@ -51,7 +51,8 @@ interface NodeBase {
   nullable: boolean
   /**
    * Value from `.default()` or `.prefault()`. Absent when there is none.
-   * A default given as a function is called every time this is read.
+   * A default given as a function is called every time this is read, and
+   * an array or object default is a new copy on every read, as in Zod.
    */
   defaultValue?: unknown
   meta: FieldMeta

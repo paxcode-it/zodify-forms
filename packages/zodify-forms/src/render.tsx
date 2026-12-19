@@ -1,6 +1,6 @@
 import {
-  createContext,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -33,6 +33,7 @@ import {
 } from 'zod-to-fields'
 
 import { joinPath, matchOption } from '@/paths'
+import type { Orphan } from '@/resolver'
 import type {
   AnyFieldComponent,
   ArrayRow,
@@ -52,6 +53,8 @@ type Instance = {
   layout: LayoutComponents
   /** Paths that are on screen right now, with how many views show each. */
   shown: Map<string, number>
+  /** The message of the form, when it is about a field off screen. */
+  orphan: { current?: Orphan | undefined }
   /** The hook given to `createZodifyForms`, or one that changes nothing. */
   useTranslate: () => Translate
 }
@@ -391,6 +394,55 @@ function TextView(props: ViewProps<TextNode>): ReactNode {
   )
 }
 
+type FileInput = { type: 'file'; files: FileList | null; value: string }
+
+const isFileInput = (element: unknown): element is FileInput =>
+  isControl(element) && (element as { type?: string }).type === 'file'
+
+/**
+ * Keeps a file input in step with the form. A browser lets a script empty
+ * such an input or hand it a file, and nothing else, so the input is not
+ * controlled the React way. Without this it would go on showing a file
+ * that a reset, a removed row or another variant has taken away.
+ *
+ * @returns The `ref` to give the component, which also remembers the input.
+ */
+const useFileInput = (
+  node: FieldNode,
+  value: unknown,
+  ref: (element: unknown) => void
+): ((element: unknown) => void) => {
+  const element = useRef<unknown>(null)
+  const active = node.kind === 'file'
+
+  useEffect(() => {
+    const input = element.current
+
+    if (!active || !isFileInput(input)) return
+
+    const shown = input.files?.[0]
+
+    if (shown === value || (shown === undefined && value === undefined)) return
+
+    if (value instanceof File && typeof DataTransfer === 'function') {
+      const transfer = new DataTransfer()
+
+      transfer.items.add(value)
+      input.files = transfer.files
+    } else {
+      input.value = ''
+    }
+  }, [active, value])
+
+  return useCallback(
+    (control: unknown) => {
+      element.current = control
+      ref(control)
+    },
+    [ref]
+  )
+}
+
 /** A checkbox, a select, a file input: a control that holds a chosen value. */
 function ChoiceView(
   props: ViewProps<BooleanNode | EnumNode | FileNode> & {
@@ -406,6 +458,7 @@ function ChoiceView(
   })
   const Component = componentFor(props, node.kind)
   const shown = useTexts(props)
+  const ref = useFileInput(node, field.value, field.ref)
 
   useShown(instance, path)
 
@@ -425,7 +478,7 @@ function ChoiceView(
         value: node.kind === 'boolean' ? field.value === true : field.value,
         onChange,
         onBlur: field.onBlur,
-        ref: field.ref,
+        ref,
       }}
       id={id}
       required={node.required}
@@ -506,6 +559,7 @@ function ItemView(
   const Component = componentFor(props, node.kind)
   const shown = useTexts(props)
   const { label, ...rest } = shown.texts
+  const ref = useFileInput(node, props.value, props.onElement)
 
   useShown(instance, path)
 
@@ -531,7 +585,7 @@ function ItemView(
           )
         },
         onBlur: props.onBlur,
-        ref: props.onElement,
+        ref,
       }}
       id={id}
       required={node.required}
@@ -555,8 +609,8 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
   useShown(instance, path)
 
   // The array is one field to React Hook Form. When it is invalid, focus
-  // goes to the first item with a message, or to the first item.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `field.ref` is a new function on every render; the control it stores reads the items when it is focused
+  // goes to the first item with a message, or to the first item. Handed
+  // over after every render: a reset makes React Hook Form forget it.
   useEffect(() => {
     field.ref({
       focus: () => {
@@ -571,7 +625,24 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
         control?.focus?.()
       },
     })
-  }, [instance, path])
+  })
+
+  // One function per position, kept between renders, so that React does
+  // not detach and attach every control on every render.
+  const setters = useRef(new Map<number, (control: unknown) => void>())
+  const setControl = (index: number): ((control: unknown) => void) => {
+    let setter = setters.current.get(index)
+
+    if (!setter) {
+      setter = control => {
+        if (control) controls.current.set(index, control)
+        else controls.current.delete(index)
+      }
+      setters.current.set(index, setter)
+    }
+
+    return setter
+  }
 
   const rows: ArrayRow[] = items.map((item, index) => ({
     // Items have no identity besides their position.
@@ -589,10 +660,7 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
           field.onChange(items.map((old, at) => (at === index ? next : old)))
         }
         onBlur={field.onBlur}
-        onElement={control => {
-          if (control) controls.current.set(index, control)
-          else controls.current.delete(index)
-        }}
+        onElement={setControl(index)}
       />
     ),
   }))
@@ -608,11 +676,13 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
   )
 }
 
-/** The concrete path of the row that a `row.Field` is rendered in. */
-const RowPath: React.Context<string> = createContext('')
-
 /** What a function that lays out a row is called with. */
-type Row = { index: number; remove: () => void }
+type Row = {
+  index: number
+  /** Concrete path of the row, such as `guests.0`. */
+  path: string
+  remove: () => void
+}
 
 /** An array of objects (or unions): rows are tracked by React Hook Form. */
 function RowArrayView(
@@ -642,9 +712,11 @@ function RowArrayView(
       <>
         <Shown instance={instance} path={joinPath(path, index)} />
         {renderRow ? (
-          <RowPath value={joinPath(path, index)}>
-            {renderRow({ index, remove: () => remove(index) })}
-          </RowPath>
+          renderRow({
+            index,
+            path: joinPath(path, index),
+            remove: () => remove(index),
+          })
         ) : (
           <Contents
             instance={instance}
@@ -702,14 +774,24 @@ const sharedValues = (
     )
   const before = variantOf(record[discriminator.key])
   const after = variantOf(next)
-  const described = new Map(
-    before?.fields.map(field => [field.key, JSON.stringify(field)])
-  )
+  const fields = new Map(before?.fields.map(field => [field.key, field]))
+  // Defaults are left out: reading one may compute a new value, and two
+  // fields that differ in nothing else are the same field to a person.
+  const describe = (field: FieldNode): string =>
+    JSON.stringify(field, (key, value: unknown) =>
+      key === 'defaultValue' ? undefined : value
+    )
+  const isShared = (field: FieldNode): boolean => {
+    const other = fields.get(field.key)
+
+    return (
+      other !== undefined &&
+      (other === field || describe(other) === describe(field))
+    )
+  }
   const hidden = new Set(before?.hiddenKeys)
   const keys = [
-    ...(after?.fields ?? [])
-      .filter(field => described.get(field.key) === JSON.stringify(field))
-      .map(field => field.key),
+    ...(after?.fields ?? []).filter(isShared).map(field => field.key),
     ...(after?.hiddenKeys ?? []).filter(key => hidden.has(key)),
   ]
 
@@ -743,15 +825,20 @@ function DiscriminatorView(
           ? instance.rhf.getValues(path)
           : instance.rhf.getValues()
 
+        const shared = sharedValues(node, state, next)
+        // A shared field keeps its value, so it keeps its message too.
+        const invalid = Object.keys(shared)
+          .map(key => joinPath(path, key))
+          .filter(name => instance.rhf.getFieldState(name).invalid)
+
         writeAt(
           instance,
           path,
-          formValues(node, {
-            ...sharedValues(node, state, next),
-            [discriminator.key]: next,
-          })
+          formValues(node, { ...shared, [discriminator.key]: next })
         )
         instance.rhf.clearErrors(path || undefined)
+
+        if (invalid.length > 0) void instance.rhf.trigger(invalid)
       }}
     />
   )
@@ -882,11 +969,4 @@ function NodeView(props: ViewProps): ReactNode {
 }
 
 export type { Instance, Overrides, Row }
-export {
-  Contents,
-  DiscriminatorView,
-  NodeView,
-  RowArrayView,
-  RowPath,
-  untranslated,
-}
+export { Contents, DiscriminatorView, NodeView, RowArrayView, untranslated }

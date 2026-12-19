@@ -250,3 +250,144 @@ describe('switching the variant of a union', () => {
     )
   })
 })
+
+describe('found in the review of 0.3', () => {
+  const alerts = (): string[] =>
+    screen.queryAllByRole('alert').map(alert => alert.textContent ?? '')
+
+  it('an untouched optional group with a computed default does not block the form', async () => {
+    let count = 0
+    const schema = z.object({
+      name: z.string(),
+      meta: z
+        .object({
+          id: z.string().default(() => `id-${++count}`),
+          note: z.string(),
+        })
+        .optional(),
+    })
+    const onSubmit = mock()
+    const user = setup(<Form schema={schema} onSubmit={onSubmit} />)
+
+    await user.type(input('Name'), 'Jane')
+    await submit(user)
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'Jane' }))
+  })
+
+  it('a file input is emptied when the form drops its file', async () => {
+    const png = new File(['12345'], 'photo.png', { type: 'image/png' })
+
+    function Example(): React.ReactNode {
+      const form = useForm({ schema: z.object({ doc: z.file().optional() }) })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.Fields />
+          <button type='button' onClick={() => form.reset({})}>
+            Clear
+          </button>
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Example />)
+
+    await user.upload(input('Doc'), png)
+    expect(input('Doc').files).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+    await waitFor(() => expect(input('Doc').files).toHaveLength(0))
+  })
+
+  it('focus still reaches an invalid item after a reset', async () => {
+    function Example(): React.ReactNode {
+      const form = useForm({
+        schema: z.object({ tags: z.array(z.string().min(2)) }),
+        defaultValues: { tags: ['ok', 'x'] },
+      })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.Fields />
+          <form.Submit />
+          <button
+            type='button'
+            onClick={() => form.reset({ tags: ['ok', 'y'] })}
+          >
+            Other
+          </button>
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Example />)
+
+    await user.click(screen.getByRole('button', { name: 'Other' }))
+    await waitFor(() => expect(input('Tags 2').value).toBe('y'))
+    await submit(user)
+
+    await waitFor(() => expect(alerts()).toHaveLength(1))
+    expect(document.activeElement).toBe(input('Tags 2'))
+  })
+
+  describe('a change of variant', () => {
+    let count = 0
+    const schema = z
+      .object({
+        email: z.email(),
+        code: z.string().default(() => `id-${++count}`),
+      })
+      .and(
+        z.discriminatedUnion('type', [
+          z.object({ type: z.literal('person') }),
+          z.object({ type: z.literal('company'), taxId: z.string() }),
+        ])
+      )
+
+    it('keeps a shared field whose default is computed', async () => {
+      const user = setup(<Form schema={schema} onSubmit={() => {}} />)
+
+      await user.clear(input('Code'))
+      await user.type(input('Code'), 'typed')
+      await user.selectOptions(screen.getByLabelText('Type'), 'company')
+
+      expect(input('Code').value).toBe('typed')
+    })
+
+    it('keeps the message of a shared field that is still invalid', async () => {
+      const user = setup(<Form schema={schema} onSubmit={() => {}} />)
+
+      await user.type(input('Email'), 'nope')
+      await submit(user)
+      await waitFor(() => expect(alerts()).toHaveLength(1))
+
+      await user.selectOptions(screen.getByLabelText('Type'), 'company')
+
+      await waitFor(() =>
+        expect(input('Email').getAttribute('aria-invalid')).toBe('true')
+      )
+      expect(alerts()).toHaveLength(1)
+      expect(input('Tax id').getAttribute('aria-invalid')).toBeNull()
+    })
+  })
+
+  it('onSubmit accepts a handler that returns anything', () => {
+    interface ActionState {
+      errors?: Record<string, string>
+    }
+
+    const schema = z.object({ name: z.string() })
+    const action = async (_values: {
+      name: string
+    }): Promise<ActionState> => ({})
+    const forms = [
+      <Form key='a' schema={schema} onSubmit={action} />,
+      <Form key='b' schema={schema} onSubmit={async () => new Response()} />,
+      <Form key='c' schema={schema} onSubmit={() => 5} />,
+    ]
+
+    expect(forms).toHaveLength(3)
+  })
+})
