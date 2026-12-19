@@ -5,8 +5,14 @@
 import { describe, expect, it, mock } from 'bun:test'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { z } from 'zod'
-import { Form, useForm } from '@/index'
+import {
+  createZodifyForms,
+  Form,
+  type StringFieldProps,
+  useForm,
+} from '@/index'
 
 const input = (label: string): HTMLInputElement => screen.getByLabelText(label)
 
@@ -279,5 +285,95 @@ describe('details', () => {
     expect(() => render(<Form schema={schema} onSubmit={() => {}} />)).toThrow(
       'Unsupported field name "tree.root"'
     )
+  })
+})
+
+describe('renders', () => {
+  const schema = z.object({ name: z.string(), city: z.string() })
+
+  const counted = () => {
+    const renders: string[] = []
+
+    function Counted(props: StringFieldProps): React.ReactNode {
+      renders.push(props.field.name)
+
+      return (
+        <label>
+          {props.label}
+          <input {...props.field} />
+        </label>
+      )
+    }
+
+    return {
+      renders,
+      forms: createZodifyForms({ components: { string: Counted } }),
+    }
+  }
+
+  it('renders only the field that is typed in', async () => {
+    const { renders, forms } = counted()
+    const user = setup(<forms.Form schema={schema} onSubmit={() => {}} />)
+
+    renders.length = 0
+    await user.type(input('Name'), 'Jane')
+
+    expect(new Set(renders)).toEqual(new Set(['name']))
+  })
+
+  it('leaves the fields alone when the component that owns the form renders', async () => {
+    const { renders, forms } = counted()
+
+    function Owner(): React.ReactNode {
+      const [count, setCount] = useState(0)
+      const form = forms.useForm({ schema })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.Field name='name' />
+          <form.Fields except={['name']} />
+          <form.FormError />
+          <form.Submit />
+          <button type='button' onClick={() => setCount(count + 1)}>
+            Again {count}
+          </button>
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Owner />)
+
+    // Once each: React Hook Form renders the owner a second time when the
+    // form is ready, which must not reach the fields.
+    expect(renders).toEqual(['name', 'city'])
+
+    await user.click(screen.getByRole('button', { name: 'Again 0' }))
+    await screen.findByRole('button', { name: 'Again 1' })
+
+    expect(renders).toEqual(['name', 'city'])
+  })
+
+  it('renders a slot again when its props change', async () => {
+    const { forms } = counted()
+
+    function Owner(): React.ReactNode {
+      const [label, setLabel] = useState('First')
+      const form = forms.useForm({ schema })
+
+      return (
+        <form.Root onSubmit={() => {}}>
+          <form.Field name='name' label={label} />
+          <button type='button' onClick={() => setLabel('Second')}>
+            Rename
+          </button>
+        </form.Root>
+      )
+    }
+
+    const user = setup(<Owner />)
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+
+    expect(await screen.findByLabelText('Second')).toBeTruthy()
   })
 })

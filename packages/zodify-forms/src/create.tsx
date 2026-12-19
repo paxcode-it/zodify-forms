@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { memo, type ReactNode, useMemo, useState } from 'react'
 import {
   type FieldValues,
   useFormState,
@@ -174,24 +174,68 @@ function SubmitView({
   return <Layout submitting={isSubmitting}>{children ?? 'Submit'}</Layout>
 }
 
+/** The same items in the same order, or both left out. */
+const sameList = (a: string[] | undefined, b: string[] | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.length === b.length &&
+    a.every((item, index) => item === b[index]))
+
+type FieldsProps = {
+  only?: string[] | undefined
+  except?: string[] | undefined
+}
+
 /**
  * The slot components of one form. `useForm` calls this once per form and
  * keeps the result, so the components keep their identity between renders.
+ *
+ * The slots are memoized: when the component that owns the form renders
+ * again, fields whose props did not change are left alone. A field renders
+ * when its own value, state or message changes.
  */
-const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => ({
-  Root: props => <RootView instance={instance} {...props} />,
-  Field: props => <FieldView instance={instance} {...props} />,
-  Fields: props => <FieldsView instance={instance} {...props} />,
+const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => {
   // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
-  FormError: () => <FormErrorView instance={instance} />,
-  Submit: props => <SubmitView instance={instance} {...props} />,
-  reset: values =>
-    // `onClick={form.reset}` passes the click event, which is not a record.
-    values === undefined || isEvent(values)
-      ? instance.rhf.reset()
-      : instance.rhf.reset(formValues(instance.schema, values) as FieldValues),
-  rhf: instance.rhf,
-})
+  const Field = memo((props: Overrides & { name: string }) => (
+    <FieldView instance={instance} {...props} />
+  ))
+  // `only` and `except` are usually written inline, as a new array on every
+  // render, so they are compared by what they list.
+  // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
+  const Fields = memo(
+    (props: FieldsProps) => <FieldsView instance={instance} {...props} />,
+    (before, after) =>
+      sameList(before.only, after.only) && sameList(before.except, after.except)
+  )
+  // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
+  const FormError = memo(() => <FormErrorView instance={instance} />)
+  // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
+  const Submit = memo((props: { children?: ReactNode }) => (
+    <SubmitView instance={instance} {...props} />
+  ))
+
+  return {
+    Root: props => <RootView instance={instance} {...props} />,
+    // A memoized component is used like any other; the types of the slots
+    // describe how they are called.
+    Field: Field as unknown as FormApi<z4.$ZodType, string>['Field'],
+    Fields: Fields as unknown as FormApi<z4.$ZodType, string>['Fields'],
+    FormError: FormError as unknown as FormApi<
+      z4.$ZodType,
+      string
+    >['FormError'],
+    Submit: Submit as unknown as FormApi<z4.$ZodType, string>['Submit'],
+    reset: values =>
+      // `onClick={form.reset}` passes the click event, which is not a record.
+      values === undefined || isEvent(values)
+        ? instance.rhf.reset()
+        : instance.rhf.reset(
+            formValues(instance.schema, values) as FieldValues
+          ),
+    rhf: instance.rhf,
+  }
+}
 
 interface ZodifyFormsOptions<Extra extends Record<string, AnyFieldComponent>> {
   /**

@@ -126,7 +126,10 @@ plus React Hook Form wiring.
   once per form in a state initializer, closing over an `instance` object
   that always reads the current schema and node tree. `Field` resolves its
   dot path with `locate` (`paths.ts`); a path through a union is watched so
-  the field disappears when its variant is not selected.
+  the field disappears when its variant is not selected. The slots are
+  memoized (`Fields` compares `only` and `except` by content), so a render
+  of the component that owns the form does not reach the fields; a field
+  renders through its own React Hook Form subscription.
 - **Typed names.** `FieldName<Schema>` is the union of every dot path of
   the schema's input type (`types.ts`).
 
