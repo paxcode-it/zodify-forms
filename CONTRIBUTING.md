@@ -24,7 +24,8 @@ This is a monorepo that uses:
 ### Repository structure
 
 - [`packages/zod-to-fields`](./packages/zod-to-fields): describes Zod schemas as trees of form fields;
-- [`packages/zodify-forms`](./packages/zodify-forms): React form generator, work in progress.
+- [`packages/zodify-forms`](./packages/zodify-forms): React forms generated from Zod schemas, on top of `zod-to-fields`;
+- [`examples`](./examples): the same form in React, Vue, Svelte and with `zodify-forms`.
 
 ## How to contribute
 

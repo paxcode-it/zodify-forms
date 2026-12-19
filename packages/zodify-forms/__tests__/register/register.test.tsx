@@ -14,7 +14,8 @@ function Textarea({ field, id, label }: StringFieldProps): React.ReactNode {
 const forms = createZodifyForms({ components: { textarea: Textarea } })
 
 // Registering the forms object types `.meta({ component })` for every schema
-// in the program, which here means every test file of this package.
+// in the program. This folder is its own TypeScript project, so the other
+// tests keep the unregistered behaviour.
 declare module 'zodify-forms' {
   interface Register {
     forms: typeof forms

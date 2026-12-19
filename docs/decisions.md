@@ -4,6 +4,28 @@ Why things are the way they are. Newest first. Add an entry when a choice
 would otherwise be questioned later; change an entry only to mark it as
 replaced.
 
+## 2026-12-19: `zodify-forms` validates through the core, not `@hookform/resolvers`
+
+React Hook Form holds the text state from `formValues`, and a small resolver
+of our own calls `parseFormValues`. `zodResolver` would validate the raw
+state, where numbers and dates are still text. One conversion path also means
+a form rendered by `zodify-forms` and the same form posted to a server
+(`parseFormData`) agree on every value and message.
+
+## 2026-12-19: every component is optional
+
+`createZodifyForms()` works without arguments and `Form` / `useForm` are
+exported already bound to plain HTML controls. The original design required
+five components before anything rendered. A form that works on the first try
+matters more than keeping the HTML set out of the bundle (about 2 kB).
+
+## 2026-12-19: "Required" for empty required fields
+
+Zod's message for a missing value is "Invalid input: expected string,
+received undefined". The parse functions replace it with `Required`
+(configurable) through a per-parse error map, which has lower priority than
+a message set on the schema.
+
 ## 2026-12-19: form state and parsing live in the core
 
 `formValues`, `parseFormValues` and `parseFormData` were added to

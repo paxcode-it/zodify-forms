@@ -5,16 +5,22 @@ The same form, generated from one Zod schema with
 example handles every kind of field node, including conditional fields
 (`z.discriminatedUnion`) and arrays with rows that can be added and removed.
 
-| Framework | Files                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------- |
-| React 19  | [`src/react/SchemaForm.tsx`](./src/react/SchemaForm.tsx)                                                                  |
-| Vue 3     | [`src/vue/SchemaForm.vue`](./src/vue/SchemaForm.vue), [`SchemaField.vue`](./src/vue/SchemaField.vue)                      |
-| Svelte 5  | [`src/svelte/SchemaForm.svelte`](./src/svelte/SchemaForm.svelte), [`SchemaField.svelte`](./src/svelte/SchemaField.svelte) |
+| Framework                 | Files                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| React 19                  | [`src/react/SchemaForm.tsx`](./src/react/SchemaForm.tsx)                                                                  |
+| Vue 3                     | [`src/vue/SchemaForm.vue`](./src/vue/SchemaForm.vue), [`SchemaField.vue`](./src/vue/SchemaField.vue)                      |
+| Svelte 5                  | [`src/svelte/SchemaForm.svelte`](./src/svelte/SchemaForm.svelte), [`SchemaField.svelte`](./src/svelte/SchemaField.svelte) |
+| React with `zodify-forms` | [`src/zodify-forms/SignUpForm.tsx`](./src/zodify-forms/SignUpForm.tsx)                                                    |
 
 All three share [`src/shared/form-state.ts`](./src/shared/form-state.ts):
 reading and writing a value of the form state by its path, and choosing the
 `type` of an `<input>`. It has no framework code, so copy it together with the
 component. Everything that depends on the schema comes from `zod-to-fields`.
+
+The first three use only the core and show what it takes to build a form
+renderer yourself. The last one uses [`zodify-forms`](../packages/zodify-forms),
+where that renderer is the library: the whole file is a schema and a few
+slots.
 
 ## How an example is built
 

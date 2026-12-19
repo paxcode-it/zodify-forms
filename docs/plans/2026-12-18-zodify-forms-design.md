@@ -1,6 +1,16 @@
 # zodify-forms: design
 
-Status: proposal, 2026-12-18. Revised 2026-12-19 (AI-friendliness, slimmer core).
+Status: implemented on 2026-12-19, except row slots for arrays. Revised
+2026-12-19 (AI-friendliness, slimmer core).
+
+What was built differently from the text below, and why, is recorded in
+[`../decisions.md`](../decisions.md). In short: every component is optional
+and falls back to plain HTML (there is no separate `zodify-forms/html` entry),
+validation goes through `parseFormValues` instead of `zodResolver`, field
+components receive the field `node` instead of separate `options` and `meta`
+props, array of enums uses a `multiselect` component, the layout keys are
+`object`, `array`, `submit` and `formError`, and `form.Array` / `form.Append`
+are not built yet. The package README is the reference for the real API.
 
 ## Goal
 

@@ -25,9 +25,9 @@ form state ◀──────────────────────
 
 - **`zod-to-fields`** is the core and has no framework code and no
   dependencies. Everything that needs to understand a schema lives here.
-- **`zodify-forms`** (work in progress) is the React layer: components bound
-  once per app, typed field slots, React Hook Form for state. It only renders
-  and wires; it does not inspect schemas itself. Design:
+- **`zodify-forms`** is the React layer: components bound once per app,
+  typed field slots, React Hook Form for state. It only renders and wires; it
+  does not inspect schemas itself. Design:
   [`plans/2026-12-18-zodify-forms-design.md`](./plans/2026-12-18-zodify-forms-design.md).
 - **`examples`** shows the core used directly in React, Vue and Svelte, and
   doubles as a browser playground and an integration test.
@@ -89,12 +89,42 @@ read as `false`.
 (`rootOf` in `formValues.ts`), so calling these functions on every submit
 does not describe the schema again.
 
+## The React layer
+
+`zodify-forms` (`packages/zodify-forms/src`) is a renderer for field nodes
+plus React Hook Form wiring.
+
+- **State.** React Hook Form holds the form state from `formValues`, so
+  inputs hold text. The resolver (`resolver.ts`) calls `parseFormValues` and
+  places messages where React Hook Form expects them: by field path, under
+  `root` for the form, under `<path>.root` for an array as a whole.
+  `onSubmit` receives the resolver's values, which are the output of the
+  schema.
+- **Rendering.** `NodeView` (`render.tsx`) picks a view per node kind:
+  `LeafView` (`useController`), `RowArrayView` (`useFieldArray`, for arrays
+  of objects and unions), `ValueArrayView` (an array of plain values is one
+  form value), `MultiselectView` (array of enums) and `UnionContents`
+  (`useWatch` on the discriminator, then the fields of that variant).
+  Choosing a variant writes `formValues(union, { [key]: value })` over the
+  union's value.
+- **Components.** A view looks its component up by name: the slot's
+  `component`, then `meta.component`, then the node kind. The map is the
+  built-in HTML set overlaid with what was passed to `createZodifyForms`.
+- **Slots.** `useForm` builds the slot components (`Root`, `Field`, ...)
+  once per form in a state initializer, closing over an `instance` object
+  that always reads the current schema and node tree. `Field` resolves its
+  dot path with `locate` (`paths.ts`); a path through a union is watched so
+  the field disappears when its variant is not selected.
+- **Typed names.** `FieldName<Schema>` is the union of every dot path of
+  the schema's input type (`types.ts`).
+
 ## Build and checks
 
 - **tsdown** builds one ESM file and one `.d.ts` per package, and runs
   publint and attw on the result.
 - **bun test** runs package tests; type-level expectations are
-  `@ts-expect-error` lines checked by `tsc`.
+  `@ts-expect-error` lines checked by `tsc`. `zodify-forms` tests render
+  into happy-dom with Testing Library.
 - **Vitest with happy-dom** runs the examples, because Vue and Svelte
   components need the Vite plugins to compile.
 - **Turborepo** runs everything; each task builds dependencies first.

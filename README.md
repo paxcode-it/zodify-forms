@@ -8,14 +8,14 @@ Type-safe form tooling built on [Zod](https://zod.dev) schemas.
 
 ## Packages
 
-| Package                                     | Status                                                                                                | Description                                      |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| [`zod-to-fields`](./packages/zod-to-fields) | [![npm](https://img.shields.io/npm/v/zod-to-fields.svg)](https://www.npmjs.com/package/zod-to-fields) | Describes a Zod schema as a tree of form fields. |
-| [`zodify-forms`](./packages/zodify-forms)   | Work in progress, not published                                                                       | React form generator on top of `zod-to-fields`.  |
+| Package                                     | Status                                                                                                | Description                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [`zod-to-fields`](./packages/zod-to-fields) | [![npm](https://img.shields.io/npm/v/zod-to-fields.svg)](https://www.npmjs.com/package/zod-to-fields) | Describes a Zod schema as a tree of form fields.                                  |
+| [`zodify-forms`](./packages/zodify-forms)   | Built and tested, not published yet                                                                   | React forms generated from Zod schemas, with typed slots and your own components. |
 
 ## Examples
 
-[`examples/`](./examples) renders the same schema as a form in React, Vue and Svelte, with conditional fields, array rows and validation. Run `bun run --cwd examples dev` to see the three side by side.
+[`examples/`](./examples) renders the same schema as a form in React, Vue and Svelte and with `zodify-forms`, with conditional fields, array rows and validation. Run `bun run --cwd examples dev` to see them side by side.
 
 ## Development
 

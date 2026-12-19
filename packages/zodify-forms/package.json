@@ -48,7 +48,7 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p __tests__",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p __tests__ && tsc --noEmit -p __tests__/register",
     "test": "bun test"
   },
   "dependencies": {

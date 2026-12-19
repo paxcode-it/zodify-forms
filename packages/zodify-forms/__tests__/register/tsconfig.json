@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../../src/*"],
+      "zodify-forms": ["../../src/index.ts"]
+    }
+  },
+  "include": ["./**/*.tsx", "../../src/**/*.ts", "../../src/**/*.tsx"]
+}

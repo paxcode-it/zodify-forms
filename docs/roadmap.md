@@ -7,12 +7,17 @@ What is planned, roughly in order. Move items, do not let this page lie.
 1. **Release `zod-to-fields` 0.2.0.** Rewritten for Zod 4: `describeSchema`,
    `formValues`, `parseFormValues`, `parseFormData`. Needs the npm trusted
    publisher (see [Releasing](./releasing.md)).
-2. **`zodify-forms` 0.1** for React: `createZodifyForms`, `Form`, `useForm`,
-   typed `Field` slots, a plain HTML component set. Then arrays, dates and
-   discriminated unions. See the
-   [design](./plans/2026-12-18-zodify-forms-design.md).
+2. **Publish `zodify-forms` 0.1** for React. It is built and tested: `Form`,
+   `useForm` with typed slots, `createZodifyForms`, every field kind
+   including arrays and discriminated unions. The first publish is manual,
+   see [Releasing](./releasing.md).
 
 ## Next
+
+- **Row slots for arrays.** `form.Array` with a typed `row.Field`, to lay out
+  the rows of one array by hand. Today rows are customized for all arrays at
+  once through `layout.array`.
+- **A shadcn/ui component set** as a copy-paste recipe for `zodify-forms`.
 
 - **A form for an AI tool call.** Agent SDKs describe tool inputs with Zod
   schemas. An example that renders a tool's input schema as a form, so a
