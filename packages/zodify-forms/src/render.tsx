@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId } from 'react'
+import { type ReactNode, useEffect, useId, useReducer, useRef } from 'react'
 import {
   type FieldValues,
   get,
@@ -12,11 +12,14 @@ import type * as z4 from 'zod/v4/core'
 import {
   type ArrayNode,
   type BooleanNode,
+  type DateNode,
   type EnumNode,
   type FieldNode,
   formValues,
   type LeafNode,
+  type NumberNode,
   type ObjectNode,
+  type StringNode,
   type UnionNode,
 } from 'zod-to-fields'
 
@@ -24,6 +27,7 @@ import { joinPath, matchOption } from '@/paths'
 import type {
   AnyFieldComponent,
   ArrayRow,
+  FieldControl,
   FieldOverrides,
   LayoutComponents,
 } from '@/types'
@@ -108,6 +112,18 @@ const useShown = ({ shown }: Instance, path: string): void => {
 }
 
 /**
+ * The errors of the form, read by a group, an array or a row for its own
+ * message (`<path>.root`). Messages of the fields inside change without
+ * rendering the group: those fields listen for themselves.
+ */
+const useOwnErrors = (instance: Instance, path: string): unknown =>
+  useFormState({
+    control: instance.rhf.control,
+    name: [path, `${path}.root`],
+    exact: true,
+  }).errors
+
+/**
  * Validates a group again when its values change while it shows a message
  * of its own. React Hook Form only does that for single fields and arrays.
  */
@@ -147,6 +163,15 @@ const changedValue = (change: unknown): unknown => {
   return control.value
 }
 
+/** An element whose text a script can set. */
+const isControl = (
+  element: unknown
+): element is HTMLInputElement | HTMLTextAreaElement =>
+  typeof element === 'object' &&
+  element !== null &&
+  'value' in element &&
+  'tagName' in element
+
 /** Writes a value at a path; the root (`''`) is written key by key. */
 const writeAt = (instance: Instance, path: string, value: unknown): void => {
   const options = { shouldDirty: true, shouldTouch: true }
@@ -162,8 +187,99 @@ const writeAt = (instance: Instance, path: string, value: unknown): void => {
   }
 }
 
-function LeafView(
-  props: ViewProps<LeafNode> & {
+type TextNode = StringNode | NumberNode | DateNode
+
+const isText = (node: FieldNode): node is TextNode =>
+  node.kind === 'string' || node.kind === 'number' || node.kind === 'date'
+
+/**
+ * A string, number or date field. Its input is not controlled: React Hook
+ * Form reads and writes the element, so typing renders nothing. The field
+ * renders when its message changes, and on every change once its component
+ * reads `field.value`, which is what a controlled component needs.
+ */
+function TextView(props: ViewProps<TextNode>): ReactNode {
+  const { instance, node, path } = props
+  const { rhf } = instance
+  const id = useId()
+  const { errors } = useFormState({
+    control: rhf.control,
+    name: path,
+    exact: true,
+  })
+  const Component = componentFor(props, node.kind)
+  const registered = rhf.register(path)
+  const element = useRef<unknown>(null)
+  const readsValue = useRef(false)
+  const [, render] = useReducer((count: number) => count + 1, 0)
+
+  useShown(instance, path)
+
+  useEffect(
+    () =>
+      rhf.subscribe({
+        name: path,
+        exact: true,
+        formState: { values: true },
+        callback: () => {
+          if (readsValue.current) render()
+        },
+      }),
+    [rhf, path]
+  )
+
+  const control = {
+    name: path,
+    onChange: (change: unknown): void => {
+      const value = changedValue(change)
+
+      // A value that did not come from the input has to be shown by it.
+      if (change === value && isControl(element.current)) {
+        element.current.value = value === undefined ? '' : String(value)
+      }
+
+      void registered.onChange({
+        target: { name: path, value },
+        type: 'change',
+      })
+    },
+    onBlur: (): void =>
+      void registered.onBlur({
+        target: { name: path, value: rhf.getValues(path) },
+        type: 'blur',
+      }),
+    ref: (control: unknown): void => {
+      element.current = control
+      registered.ref(control as HTMLInputElement | null)
+    },
+  }
+
+  // `value` is not enumerable: `<input {...field} />` must not get one,
+  // which would make the input controlled.
+  const field = Object.defineProperty(control, 'value', {
+    enumerable: false,
+    get: () => {
+      readsValue.current = true
+
+      return (rhf.getValues(path) as unknown) ?? ''
+    },
+  }) as FieldControl<string>
+
+  return (
+    <Component
+      {...texts(node, props.overrides)}
+      field={field}
+      id={id}
+      required={node.required}
+      error={messageAt(errors, path)}
+      node={node}
+    />
+  )
+}
+
+/** A checkbox, a select or another control that shows a chosen value. */
+function ChoiceView(
+  props: ViewProps<BooleanNode | EnumNode> & {
     /** Replaces writing the value to the form, for discriminators. */
     onChoose?: (value: unknown) => void
   }
@@ -178,13 +294,6 @@ function LeafView(
 
   useShown(instance, path)
 
-  const value =
-    node.kind === 'boolean'
-      ? field.value === true
-      : node.kind === 'enum'
-        ? field.value
-        : (field.value ?? '')
-
   const onChange = (change: unknown): void => {
     const changed = changedValue(change)
     const next = node.kind === 'enum' ? matchOption(node, changed) : changed
@@ -198,7 +307,7 @@ function LeafView(
       {...texts(node, props.overrides)}
       field={{
         name: field.name,
-        value,
+        value: node.kind === 'boolean' ? field.value === true : field.value,
         onChange,
         onBlur: field.onBlur,
         ref: field.ref,
@@ -208,6 +317,18 @@ function LeafView(
       error={fieldState.error?.message}
       node={node}
     />
+  )
+}
+
+function LeafView(
+  props: ViewProps<LeafNode> & { onChoose?: (value: unknown) => void }
+): ReactNode {
+  const { node, onChoose, ...rest } = props
+
+  return isText(node) ? (
+    <TextView {...rest} node={node} />
+  ) : (
+    <ChoiceView {...rest} node={node} onChoose={onChoose} />
   )
 }
 
@@ -348,7 +469,7 @@ function RowArrayView(props: ViewProps<ArrayNode>): ReactNode {
     control: instance.rhf.control,
     name: path,
   })
-  const { errors } = useFormState({ control: instance.rhf.control, name: path })
+  const errors = useOwnErrors(instance, path)
   const Layout = instance.layout.array
 
   const rows: ArrayRow[] = fields.map((row, index) => ({
@@ -488,7 +609,7 @@ function Contents(
 /** A nested object or union, inside the layout component for groups. */
 function GroupView(props: ViewProps<ObjectNode | UnionNode>): ReactNode {
   const { instance, node, path, overrides } = props
-  const { errors } = useFormState({ control: instance.rhf.control, name: path })
+  const errors = useOwnErrors(instance, path)
   const error = messageAt(errors, `${path}.root`)
   const Layout = instance.layout.object
 

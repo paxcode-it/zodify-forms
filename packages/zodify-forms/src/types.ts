@@ -20,6 +20,12 @@ type OptionValue = FieldOption['value']
 /** What a field component connects to its control. */
 interface FieldControl<Value> {
   name: string
+  /**
+   * The current value. A string, number or date field is not controlled:
+   * spread `field` on its `<input>` and typing renders nothing. Reading
+   * `value` there turns the field into a controlled one, which renders on
+   * every change. `value` is left out of `{...field}` for that reason.
+   */
   value: Value
   /**
    * Accepts the new value or the change event of a native control, so

@@ -113,7 +113,10 @@ plus React Hook Form wiring.
   `onSubmit` receives the resolver's values, which are the output of the
   schema.
 - **Rendering.** `NodeView` (`render.tsx`) picks a view per node kind:
-  `LeafView` (`useController`), `RowArrayView` (`useFieldArray`, for arrays
+  `TextView` for string, number and date fields (React Hook Form's
+  `register`: the input is not controlled, and `field.value` is a getter
+  that starts a value subscription only when a component reads it),
+  `ChoiceView` for booleans and enums (`useController`), `RowArrayView` (`useFieldArray`, for arrays
   of objects and unions), `ValueArrayView` (an array of plain values is one
   form value), `MultiselectView` (array of enums) and `UnionContents`
   (`useWatch` on the discriminator, then the fields of that variant).

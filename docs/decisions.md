@@ -4,6 +4,22 @@ Why things are the way they are. Newest first. Add an entry when a choice
 would otherwise be questioned later; change an entry only to mark it as
 replaced.
 
+## 2026-12-19: text inputs are not controlled
+
+The first version rendered every field with `useController`, so each
+keystroke rendered the field being typed in. That is what shadcn/ui's own
+form recipe does, but it gives away what React Hook Form is known for. Text,
+number and date fields now go through `register`: typing renders nothing.
+
+A component that needs the value (a slider, a masked input) reads
+`field.value`. That is a getter which is not enumerable, so
+`<input {...field} />` stays uncontrolled, and the first read starts a
+subscription that renders the field on every change. The alternative, a
+separate opt-in flag per component, was one more thing to get wrong.
+
+The cost: the HTML rendered on a server has empty text inputs until the page
+hydrates, because React Hook Form fills them in through their refs.
+
 ## 2026-12-19: hidden fields keep their value
 
 `.meta({ hidden: true })` first meant "not part of the form at all", which

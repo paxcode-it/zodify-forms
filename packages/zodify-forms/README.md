@@ -320,6 +320,10 @@ the form is submitted, so a number input can show `1.` halfway through
 `1.5`. A control that does not work with text (a slider, a date picker) can
 pass the value itself to `field.onChange`: a number, or a `Date`.
 
+Spread `field` on the input of a string, number or date component and leave
+`field.value` alone, unless the component has to show the value itself. See
+[Renders](#renders).
+
 `inputAttributes(node)` returns the attributes of an `<input>` for a string,
 number or date field: `type`, `min`, `max`, `step`, `minLength`, `maxLength`.
 
@@ -375,8 +379,17 @@ is the form in the animation above.
 
 ## Renders
 
-A field renders when its own value or message changes. Typing in one field
-does not render the others, and focus and blur render nothing.
+Typing renders nothing. The inputs of string, number and date fields are
+not controlled: React Hook Form reads and writes the elements, as with its
+`register`. Focus and blur render nothing either. A field renders when its
+message appears or goes away.
+
+That works when a component spreads `field` on its input, as in
+`<input {...field} />`: `value` is deliberately not part of the spread. A
+component that reads `field.value` (a slider, a masked input, a character
+counter) gets the current value and renders on every change, like any
+controlled component. Checkboxes, selects and other choices are controlled,
+and render when their value changes.
 
 The slots of `useForm` are memoized, so when the component that owns the
 form renders again, fields whose props did not change are left alone. Pass

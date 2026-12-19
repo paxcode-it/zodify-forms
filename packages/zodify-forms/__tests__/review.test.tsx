@@ -298,10 +298,13 @@ describe('renders', () => {
       renders.push(props.field.name)
 
       return (
-        <label>
-          {props.label}
-          <input {...props.field} />
-        </label>
+        <div>
+          <label>
+            {props.label}
+            <input {...props.field} />
+          </label>
+          {props.error ? <span role='alert'>{props.error}</span> : null}
+        </div>
       )
     }
 
@@ -311,14 +314,141 @@ describe('renders', () => {
     }
   }
 
-  it('renders only the field that is typed in', async () => {
+  it('renders nothing while a field is typed in', async () => {
     const { renders, forms } = counted()
-    const user = setup(<forms.Form schema={schema} onSubmit={() => {}} />)
+    const onSubmit = mock()
+    const user = setup(<forms.Form schema={schema} onSubmit={onSubmit} />)
 
     renders.length = 0
     await user.type(input('Name'), 'Jane')
+    await user.type(input('City'), 'Oslo')
 
+    expect(renders).toEqual([])
+
+    await submit(user)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]?.[0]).toEqual({ name: 'Jane', city: 'Oslo' })
+  })
+
+  it('renders a field on every change once its component reads the value', async () => {
+    const renders: string[] = []
+
+    function Controlled(props: StringFieldProps): React.ReactNode {
+      renders.push(props.field.value)
+
+      return (
+        <label>
+          {props.label}
+          <input
+            name={props.field.name}
+            value={props.field.value.toUpperCase()}
+            onChange={event =>
+              props.field.onChange(event.target.value.toLowerCase())
+            }
+            onBlur={props.field.onBlur}
+          />
+        </label>
+      )
+    }
+
+    const forms = createZodifyForms({ components: { string: Controlled } })
+    const onSubmit = mock()
+    const user = setup(
+      <forms.Form
+        schema={z.object({ code: z.string() })}
+        defaultValues={{ code: 'a' }}
+        onSubmit={onSubmit}
+      />
+    )
+
+    expect(input('Code').value).toBe('A')
+
+    await user.type(input('Code'), 'bc')
+
+    expect(input('Code').value).toBe('ABC')
+    expect(renders).toEqual(['a', 'ab', 'abc'])
+
+    await submit(user)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]?.[0]).toEqual({ code: 'abc' })
+  })
+
+  it('writes a value passed to onChange into the input', async () => {
+    function Clearable(props: StringFieldProps): React.ReactNode {
+      return (
+        <div>
+          <label>
+            {props.label}
+            <input {...props.field} />
+          </label>
+          <button type='button' onClick={() => props.field.onChange('')}>
+            Clear
+          </button>
+        </div>
+      )
+    }
+
+    const forms = createZodifyForms({ components: { string: Clearable } })
+    const onSubmit = mock()
+    const user = setup(
+      <forms.Form
+        schema={z.object({ note: z.string().optional() })}
+        defaultValues={{ note: 'old' }}
+        onSubmit={onSubmit}
+      />
+    )
+
+    expect(input('Note').value).toBe('old')
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+    expect(input('Note').value).toBe('')
+
+    await submit(user)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]?.[0]).toEqual({})
+  })
+
+  it('shows a message and clears it without rendering other fields', async () => {
+    const { renders, forms } = counted()
+    const user = setup(<forms.Form schema={schema} onSubmit={() => {}} />)
+
+    await user.type(input('City'), 'Oslo')
+    await submit(user)
+    await waitFor(() => expect(alerts()).toEqual(['Required']))
+
+    renders.length = 0
+    await user.type(input('Name'), 'J')
+
+    await waitFor(() => expect(alerts()).toEqual([]))
     expect(new Set(renders)).toEqual(new Set(['name']))
+  })
+
+  it('renders only the field whose message changed, inside a group and a row too', async () => {
+    const { renders, forms } = counted()
+    const nested = z.object({
+      address: z.object({ street: z.string(), town: z.string() }),
+      people: z.array(z.object({ first: z.string(), last: z.string() })),
+    })
+    const user = setup(
+      <forms.Form
+        schema={nested}
+        defaultValues={{ people: [{}] }}
+        onSubmit={() => {}}
+      />
+    )
+
+    await submit(user)
+    await waitFor(() => expect(alerts()).toHaveLength(4))
+
+    renders.length = 0
+    await user.type(input('Street'), 'M')
+    await user.type(input('First'), 'A')
+
+    await waitFor(() => expect(alerts()).toHaveLength(2))
+    expect(new Set(renders)).toEqual(
+      new Set(['address.street', 'people.0.first'])
+    )
   })
 
   it('leaves the fields alone when the component that owns the form renders', async () => {

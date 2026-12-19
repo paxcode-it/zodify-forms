@@ -40,7 +40,7 @@ const form = useForm({ schema, defaultValues })
 - `form.Field name` is a dot path checked by TypeScript: `"email"`, `"address.city"`, `"tags.0.name"`. For an object, array or union it renders the whole group. Props `label`, `description`, `placeholder`, `component` override the schema's metadata.
 - `form.Fields` renders all top-level fields; `only={[...]}` or `except={[...]}` picks some.
 - `form.reset()`, `form.reset(values)`, and `form.rhf` (the React Hook Form instance).
-- The slots are memoized. Typing in a field renders that field only; an owner that renders again does not render the fields.
+- Typing renders nothing: string, number and date inputs are not controlled. Write `<input {...field} />` in those components and do not read `field.value`, unless the component must show the value itself (then it renders on every change). The slots are memoized, so an owner that renders again does not render the fields.
 - For shadcn/ui, copy the bindings from https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx instead of writing them.
 
 ## Rules for schemas
