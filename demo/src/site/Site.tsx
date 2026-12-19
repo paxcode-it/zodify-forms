@@ -79,6 +79,15 @@ export function Site(): ReactNode {
 
       <footer className='border-t'>
         <div className='mx-auto flex max-w-[1400px] flex-wrap gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted-foreground sm:px-8'>
+          <span>
+            Made by{' '}
+            <a
+              href='https://paxcode.it'
+              className='font-medium text-foreground hover:underline'
+            >
+              PaxCode
+            </a>
+          </span>
           <span>MIT licence</span>
           <a href={REPO_URL} className='hover:text-foreground'>
             GitHub
