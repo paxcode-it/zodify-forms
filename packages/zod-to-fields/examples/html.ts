@@ -47,6 +47,8 @@ const renderField = (node: FieldNode): string => {
         node,
         node.format === 'iso-datetime' ? 'datetime-local' : 'date'
       )
+    case 'file':
+      return input(node, 'file')
     case 'boolean':
       return `<label><input name="${escapeHtml(node.path)}" type="checkbox"> ${escapeHtml(node.label)}</label>`
     case 'enum': {

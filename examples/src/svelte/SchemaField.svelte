@@ -136,6 +136,20 @@ const error = $derived(form.errors[path])
     </select>
     {@render alert()}
   </div>
+{:else if node.kind === 'file'}
+  <!-- A file input cannot be given a value, so it only reports changes. -->
+  <div>
+    <label for={id}>{node.label}</label>
+    <input
+      {id}
+      name={path}
+      type="file"
+      accept={node.accept?.join(',')}
+      aria-invalid={error ? true : undefined}
+      onchange={event => form.setValue(path, event.currentTarget.files?.[0])}
+    />
+    {@render alert()}
+  </div>
 {:else}
   <div>
     <label for={id}>{node.label}</label>

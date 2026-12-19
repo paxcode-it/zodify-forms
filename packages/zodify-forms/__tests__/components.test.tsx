@@ -141,7 +141,7 @@ describe('createZodifyForms', () => {
     expect(() =>
       render(<forms.Form schema={schema} onSubmit={() => {}} />)
     ).toThrow(
-      'Unknown component "markdown" for field "bio". Registered components: string, number, date, boolean, enum, multiselect, textarea, stepper.'
+      'Unknown component "markdown" for field "bio". Registered components: string, number, date, boolean, enum, multiselect, file, textarea, stepper.'
     )
 
     error.mockRestore()
@@ -259,6 +259,7 @@ describe('createZodifyForms', () => {
       'boolean',
       'enum',
       'multiselect',
+      'file',
       'textarea',
       'stepper',
     ])

@@ -4,36 +4,29 @@ What is planned, roughly in order. Move items, do not let this page lie.
 
 ## Now
 
-Both packages are on npm since 2026-12-19: `zod-to-fields` 0.2.0 and
-`zodify-forms` 0.1.0. Releases go through the Version Packages pull request
-(see [Releasing](./releasing.md)).
+Both packages are on npm. Releases go through the Version Packages pull
+request (see [Releasing](./releasing.md)).
 
 1. **Use them in a real project** and fix what gets in the way, before
    adding features.
 
 ## Next
 
-- **Row slots for arrays.** `form.Array` with a typed `row.Field`, to lay out
-  the rows of one array by hand. Today rows are customized for all arrays at
-  once through `layout.array`.
-- **A shadcn/ui registry item.** The bindings exist as a file to copy
-  (`demo/src/forms.tsx`). A registry item would make it
-  `shadcn add <url>`.
-
-- **More schema types.** Intersections (shared fields plus a discriminated
-  union), nested discriminated unions, `z.file()`, records.
-- **Option labels and translation.** Labels for enum options from metadata,
-  and a hook to translate labels.
-- **Async validation.** `parseFormValuesAsync` / `parseFormDataAsync` for
-  schemas with async refinements.
-- **Docs site** with a live playground and `llms.txt` at its root.
-
-- **Known gaps from the first review.** Typed paths accept hidden fields
-  and reject numeric keys; items of a value array and of a checkbox group
-  have no focus on error (the first checkbox does); `Add` and `Remove` have
-  no name that says which list they belong to; defaults from a function are
-  read once per schema; `parseFormData` renumbers sparse row indexes; a
-  number field accepts everything `Number()` does (`'0x10'`).
+- **More schema types.** Nested discriminated unions, records (a key and
+  value editor), tuples.
+- **Several files in one control.** `z.array(z.file())` renders one file
+  input per item; a `multiple` input (or a drop zone) for the whole array
+  needs a component kind of its own. `parseFormData` already reads it.
+- **Known gaps.** Typed names of fields skip the check for
+  `.meta({ hidden: true })` (see [Decisions](./decisions.md)); `Add` has
+  no name of its own beyond the legend of its list; `z.iso.datetime()` is
+  read and shown in the time zone of the machine that does it, which for
+  server-rendered HTML is the server; a `.default()` on one side of an
+  intersection is not used; a default that follows the clock looks fixed
+  to `parseFormData` in a fresh process.
+- **Async checks per field.** After the first submit every change
+  validates the whole schema, async checks included. Validating only the
+  field that changed needs support in the core.
 
 ## Later, if asked for
 

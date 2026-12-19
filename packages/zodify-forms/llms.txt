@@ -20,7 +20,9 @@ const schema = z.object({
 <Form schema={schema} defaultValues={user} onSubmit={values => save(values)} />
 ```
 
-`values` is the typed output of the schema. `onSubmit` runs only when the form is valid. `children` of `Form` is the text of the submit button.
+`values` is the typed output of the schema. `onSubmit` runs only when the form is valid and may be async. `children` of `Form` is the text of the submit button.
+
+To show messages that only the server knows, return `{ errors }` from `onSubmit` (a server action can be passed directly): `{ errors: { email: 'Already registered', '': 'Could not save' } }`, keyed by dot path, `''` for the whole form. That is the `errors` shape of `parseFormData` / `parseFormValues` from `zod-to-fields`. Any other return value is ignored.
 
 ## Lay a form out by hand
 
@@ -39,19 +41,23 @@ const form = useForm({ schema, defaultValues })
 
 - `form.Field name` is a dot path checked by TypeScript: `"email"`, `"address.city"`, `"tags.0.name"`. For an object, array or union it renders the whole group. Props `label`, `description`, `placeholder`, `component` override the schema's metadata.
 - `form.Fields` renders all top-level fields; `only={[...]}` or `except={[...]}` picks some.
+- `form.Array` lays out the rows of an array of objects: `<form.Array name="guests">{row => <><row.Field name="name" /><button type="button" onClick={row.remove}>Remove</button></>}</form.Array>`. `row.Field name` is the path inside the row; `row.index` starts at 0. For an array inside a row, nest `<form.Array name={`orders.${order.index}.items`}>`. The label, Add button and messages still come from the `array` layout component.
 - `form.reset()`, `form.reset(values)`, and `form.rhf` (the React Hook Form instance).
-- Typing renders nothing: string, number and date inputs are not controlled. Write `<input {...field} />` in those components and do not read `field.value`, unless the component must show the value itself (then it renders on every change). The slots are memoized, so an owner that renders again does not render the fields.
+- Typing renders nothing: string, number and date inputs are not controlled. Write `<input {...field} />` in those components and do not read `field.value`, unless the component must show the value itself (then it renders on every change). The spread carries `defaultValue`, so HTML rendered on a server has the values. The slots are memoized, so an owner that renders again does not render the fields.
 - For shadcn/ui, copy the bindings from https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx instead of writing them.
 
 ## Rules for schemas
 
-- Field settings go in `.meta({ label, description, placeholder, component, hidden })`.
+- Field settings go in `.meta({ label, description, placeholder, component, hidden, optionLabels })`. `optionLabels: { admin: 'Administrator' }` labels the options of an enum (and, on a discriminator literal, the choices of a union).
 - `.meta({ hidden: true })` leaves a field out of the form and keeps its value: an `id` passed in `defaultValues` comes back in `onSubmit`.
 - Always render `form.FormError` when laying a form out with slots. It shows messages of the schema as a whole and names any invalid field that is not on screen.
 - `defaultValues` are read once; call `form.reset(record)` when the record arrives later.
 - An optional `z.discriminatedUnion()` gets an empty choice, and submits no value while it is selected.
 - Conditional fields are a `z.discriminatedUnion()`. The form shows the choice and the fields of the selected variant. A union on `z.literal(true)` / `z.literal(false)` renders as a checkbox. Do not write show/hide logic by hand.
+- Fields shared by every variant: `z.object({ email: z.email() }).and(z.discriminatedUnion('type', [...]))`. They keep their values when the choice changes.
 - `z.array(z.object({...}))` renders rows with Add and Remove. `z.array(z.enum([...]))` renders a checkbox group.
+- `z.file()` renders a file input (`accept` from `.mime([...])`); the submitted value is a `File`.
+- Async checks (`z.email().refine(async email => ...)`) work: validation is awaited on submit. After the first submit the whole schema is validated on every change, so make such a check cheap or cache its answers.
 - Messages: `z.string({ error: 'Tell us your name' })`, `z.number().min(18, 'Adults only')`. An empty required field shows `Required`; change it with `createZodifyForms({ requiredMessage })`.
 - Unsupported types (`z.bigint()`, `z.record()`, `z.tuple()`, non-discriminated unions) throw an error that names the field. Add `.meta({ hidden: true })` to leave such a field out.
 
@@ -78,11 +84,12 @@ export const forms = createZodifyForms({
 })
 ```
 
-- Keys of `components`: `string`, `number`, `date`, `boolean`, `enum`, `multiselect`. Kinds you leave out use plain HTML (`htmlComponents`). Extra keys are selected with `.meta({ component: 'textarea' })` or `<form.Field component="textarea" />`.
-- Prop types: `StringFieldProps`, `NumberFieldProps`, `DateFieldProps`, `BooleanFieldProps`, `EnumFieldProps`, `MultiselectFieldProps`. Each has `field` (`name`, `value`, `onChange`, `onBlur`, `ref`), `id`, `label`, `description`, `placeholder`, `required`, `error`, `node`.
+- Keys of `components`: `string`, `number`, `date`, `boolean`, `enum`, `multiselect`, `file`. Kinds you leave out use plain HTML (`htmlComponents`). Extra keys are selected with `.meta({ component: 'textarea' })` or `<form.Field component="textarea" />`.
+- Prop types: `StringFieldProps`, `NumberFieldProps`, `DateFieldProps`, `BooleanFieldProps`, `EnumFieldProps`, `MultiselectFieldProps`, `FileFieldProps` (`field.value` is the `File`; pass the change event of the file input or a `File` to `field.onChange`). Each has `field` (`name`, `value`, `onChange`, `onBlur`, `ref`), `id`, `label`, `description`, `placeholder`, `required`, `error`, `node`.
 - `field.onChange` accepts a value or a native change event, so `<input {...field} />` works. For number and date fields `field.value` is the text of the input; do not convert it yourself. A custom control may call `field.onChange(5)` or `field.onChange(new Date())`.
 - For enums, options are in `node.options` (`{ label, value }`); `field.value` is the selected option's value.
 - Keys of `layout`: `object`, `array`, `submit`, `formError` (`htmlLayout` holds the defaults). `ArrayLayoutProps` has `rows` (`key`, `index`, `children`, `remove`) and `append`.
+- Translation: `createZodifyForms({ useTranslate: () => (text, { type, path, value }) => ... })`. The hook runs in every field (it may call `useTranslations()` of an i18n library) and returns a function that gets every label, description, placeholder, option label and message from the schema; `type` is `'label' | 'description' | 'placeholder' | 'option' | 'error'`, `path` is the schema path (`'guests.*.name'`). Return `text` when there is no translation.
 
 ## More
 

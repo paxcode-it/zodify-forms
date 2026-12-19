@@ -1,10 +1,14 @@
 import type * as z4 from 'zod/v4/core'
-import { safeParse } from 'zod/v4/core'
+import { $ZodAsyncError, safeParse, safeParseAsync } from 'zod/v4/core'
 
 import type { EnumNode, FieldNode } from '@/describe/types'
 import {
   type Group,
+  hasComputedDefault,
+  isFile,
+  isPlain,
   isRecord,
+  isSame,
   optionValue,
   rootOf,
   toState,
@@ -49,25 +53,31 @@ const childPath = (parent: string, key: string | number): string =>
 const isBlank = (value: unknown): boolean => {
   if (value === undefined || value === null || value === false) return true
   if (Array.isArray(value)) return value.length === 0
-  if (isRecord(value)) return Object.values(value).every(isBlank)
+  if (isPlain(value)) return Object.values(value).every(isBlank)
 
   return false
 }
 
-/** The same values, whatever the order of keys. Dates compare by time. */
-const isSame = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true
-  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+/**
+ * The state of a group as `formValues` makes it from nothing: on its
+ * defaults and first options. A field whose default is computed for every
+ * form takes the value it has in `state`, because no other value of it can
+ * be recognized as "still the default".
+ */
+const untouchedState = (group: Group, state: unknown): unknown => {
+  const record = isRecord(state) ? state : {}
+  const fresh: Record<string, unknown> = {}
 
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => isSame(item, b[i]))
+  for (const field of group.fields) {
+    fresh[field.key] =
+      field.kind === 'object' && !('defaultValue' in field)
+        ? untouchedState(field, record[field.key])
+        : hasComputedDefault(field)
+          ? record[field.key]
+          : toState(field, undefined)
   }
 
-  if (!isRecord(a) || !isRecord(b)) return false
-
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
-    isSame(a[key], b[key])
-  )
+  return fresh
 }
 
 const fieldsFromState = (
@@ -101,10 +111,7 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
       // An optional group that was left untouched is "no value", not an
       // object with missing fields. Untouched means empty, or still as
       // `formValues` made it: on its defaults and first options.
-      const untouched = fieldsFromState(
-        node,
-        toState({ ...node, defaultValue: undefined }, undefined)
-      )
+      const untouched = fieldsFromState(node, untouchedState(node, state))
 
       return isSame(value, untouched) ? empty : value
     }
@@ -131,6 +138,8 @@ const fromState = (node: FieldNode, state: unknown): unknown => {
         : []
     case 'boolean':
       return state === true
+    case 'file':
+      return isFile(state) ? state : empty
     case 'enum':
       return optionValue(node, state) ?? empty
     default:
@@ -161,6 +170,8 @@ const entryState = (node: FieldNode, entries: unknown[]): unknown => {
 
   const entry = entries[0]
 
+  if (node.kind === 'file') return isFile(entry) ? entry : undefined
+
   if (node.kind === 'enum') {
     // A yes/no choice can be a checkbox as well as a pair of radio inputs.
     if (isYesNo(node) && (node.required || entries.length > 0)) {
@@ -170,7 +181,7 @@ const entryState = (node: FieldNode, entries: unknown[]): unknown => {
     return optionValue(node, typeof entry === 'string' ? entry : undefined)
   }
 
-  // Files and missing entries have no text.
+  // A file posted for a text field and a missing entry have no text.
   return typeof entry === 'string' ? entry : ''
 }
 
@@ -190,11 +201,36 @@ const rowIndexes = (data: FormDataLike, path: string): number[] => {
   return [...indexes].sort((a, b) => a - b)
 }
 
+/**
+ * The posted indexes of the rows of every array, by the path of the array
+ * in the state. Rows posted as `tags.0` and `tags.2` are items 0 and 1 of
+ * the state; this is how a message for item 1 finds `tags.2` again.
+ */
+type PostedIndexes = Map<string, number[]>
+
+/** The posted path for a path in the state. */
+const postedPath = (path: string, posted: PostedIndexes): string => {
+  let inState = ''
+  let inData = ''
+
+  for (const segment of path.split('.')) {
+    const index = posted.get(inState)?.[Number(segment)]
+
+    inState = childPath(inState, segment)
+    inData = childPath(inData, index ?? segment)
+  }
+
+  return inData
+}
+
 /** Reads submitted data into form state (see `formValues`). */
 const readState = (
   node: FieldNode,
   data: FormDataLike,
-  path: string
+  path: string,
+  posted: PostedIndexes,
+  /** The path the value gets in the state; rows are numbered from 0 there. */
+  statePath: string = path
 ): unknown => {
   const readFields = (group: Group): Record<string, unknown> => {
     const state: Record<string, unknown> = {}
@@ -207,7 +243,13 @@ const readState = (
     }
 
     for (const field of group.fields) {
-      state[field.key] = readState(field, data, childPath(path, field.key))
+      state[field.key] = readState(
+        field,
+        data,
+        childPath(path, field.key),
+        posted,
+        childPath(statePath, field.key)
+      )
     }
 
     return state
@@ -234,11 +276,23 @@ const readState = (
       const repeated = data.getAll(path)
 
       if (repeated.length > 0) {
-        return repeated.map(entry => entryState(node.element, [entry]))
+        return repeated
+          .map(entry => entryState(node.element, [entry]))
+          .filter(item => node.element.kind !== 'file' || item !== undefined)
       }
 
-      return rowIndexes(data, path).map(index =>
-        readState(node.element, data, childPath(path, index))
+      const indexes = rowIndexes(data, path)
+
+      posted.set(statePath, indexes)
+
+      return indexes.map((index, position) =>
+        readState(
+          node.element,
+          data,
+          childPath(path, index),
+          posted,
+          childPath(statePath, position)
+        )
       )
     }
     default:
@@ -246,29 +300,74 @@ const readState = (
   }
 }
 
-const validate = <Schema extends z4.$ZodType>(
-  schema: Schema,
+/** The value to validate, and the options for Zod. */
+const prepare = (
+  schema: z4.$ZodType,
   state: unknown,
   { requiredMessage = 'Required' }: ParseFormOptions = {}
-): FormResult<z4.output<Schema>> => {
+): [unknown, z4.ParseContext<z4.$ZodIssue>] => {
   // The form as a whole is always there, even for `schema.optional()`.
   const root = { ...rootOf(schema), required: true }
-  const result = safeParse(schema, fromState(root, state), {
-    // Zod describes a missing value as "expected string, received
-    // undefined", which is not what a person filling in a form should read.
-    error: issue => (issue.input === undefined ? requiredMessage : undefined),
-  })
 
+  return [
+    fromState(root, state),
+    {
+      // Zod describes a missing value as "expected string, received
+      // undefined", which is not what a person filling in a form should read.
+      error: issue => (issue.input === undefined ? requiredMessage : undefined),
+    },
+  ]
+}
+
+const toResult = <Output>(
+  result: z4.util.SafeParseResult<Output>,
+  posted?: PostedIndexes
+): FormResult<Output> => {
   if (result.success) return { success: true, data: result.data }
 
   const errors: Record<string, string> = {}
 
   for (const issue of result.error.issues) {
-    errors[issue.path.map(String).join('.')] ??= issue.message
+    const path = issue.path.map(String).join('.')
+
+    errors[posted ? postedPath(path, posted) : path] ??= issue.message
   }
 
   return { success: false, errors, issues: result.error.issues }
 }
+
+const validate = <Schema extends z4.$ZodType>(
+  schema: Schema,
+  state: unknown,
+  options: ParseFormOptions | undefined,
+  /** Name of the public function, for the message below. */
+  caller: string,
+  posted?: PostedIndexes
+): FormResult<z4.output<Schema>> => {
+  try {
+    return toResult(
+      safeParse(schema, ...prepare(schema, state, options)),
+      posted
+    )
+  } catch (error) {
+    if (!(error instanceof $ZodAsyncError)) throw error
+
+    throw new Error(
+      `The schema has async checks, which ${caller}() cannot run. Use ${caller}Async() and await its result.`
+    )
+  }
+}
+
+const validateAsync = async <Schema extends z4.$ZodType>(
+  schema: Schema,
+  state: unknown,
+  options: ParseFormOptions | undefined,
+  posted?: PostedIndexes
+): Promise<FormResult<z4.output<Schema>>> =>
+  toResult(
+    await safeParseAsync(schema, ...prepare(schema, state, options)),
+    posted
+  )
 
 /**
  * Validates the state of a form (see `formValues`) with its schema.
@@ -295,14 +394,39 @@ const parseFormValues = <Schema extends z4.$ZodType>(
   schema: Schema,
   state: unknown,
   options?: ParseFormOptions
-): FormResult<z4.output<Schema>> => validate(schema, state, options)
+): FormResult<z4.output<Schema>> =>
+  validate(schema, state, options, 'parseFormValues')
+
+/**
+ * `parseFormValues` for a schema with async checks, such as a `.refine()`
+ * that asks a server whether an e-mail is taken. Returns a promise of the
+ * same result.
+ *
+ * @example
+ * const schema = z.object({
+ *   email: z.email().refine(async email => !(await isTaken(email)), {
+ *     error: 'Already registered',
+ *   }),
+ * })
+ *
+ * const result = await parseFormValuesAsync(schema, state)
+ * // { success: false, errors: { email: 'Already registered' }, issues: [...] }
+ */
+const parseFormValuesAsync = <Schema extends z4.$ZodType>(
+  schema: Schema,
+  state: unknown,
+  options?: ParseFormOptions
+): Promise<FormResult<z4.output<Schema>>> =>
+  validateAsync(schema, state, options)
 
 /**
  * Validates a submitted form (`FormData` or `URLSearchParams`) with its
  * schema, for example in a server action or a route handler.
  *
  * Controls are found by name: the dot path of the field (`email`,
- * `address.city`), with the row index for arrays (`tags.0.name`). A checkbox
+ * `address.city`), with the row index for arrays (`tags.0.name`). Row
+ * indexes may have gaps (`tags.0`, `tags.2`): the rows are read in order,
+ * and their messages are reported under the posted index. A checkbox
  * that is not in the data is `false`. Options are matched by the text of
  * their value, so `<option value="2">` gives the number 2 for a numeric enum.
  * An array of plain values can also repeat one name (`sizes=s&sizes=l`).
@@ -324,8 +448,41 @@ const parseFormData = <Schema extends z4.$ZodType>(
   schema: Schema,
   data: FormDataLike,
   options?: ParseFormOptions
-): FormResult<z4.output<Schema>> =>
-  validate(schema, readState(rootOf(schema), data, ''), options)
+): FormResult<z4.output<Schema>> => {
+  const posted: PostedIndexes = new Map()
+  const state = readState(rootOf(schema), data, '', posted)
+
+  return validate(schema, state, options, 'parseFormData', posted)
+}
+
+/**
+ * `parseFormData` for a schema with async checks. Returns a promise of the
+ * same result.
+ *
+ * @example
+ * async function action(formData: FormData) {
+ *   const result = await parseFormDataAsync(schema, formData)
+ *
+ *   if (!result.success) return { errors: result.errors }
+ *
+ *   await save(result.data)
+ * }
+ */
+const parseFormDataAsync = <Schema extends z4.$ZodType>(
+  schema: Schema,
+  data: FormDataLike,
+  options?: ParseFormOptions
+): Promise<FormResult<z4.output<Schema>>> => {
+  const posted: PostedIndexes = new Map()
+  const state = readState(rootOf(schema), data, '', posted)
+
+  return validateAsync(schema, state, options, posted)
+}
 
 export type { FormDataLike, FormResult, ParseFormOptions }
-export { parseFormData, parseFormValues }
+export {
+  parseFormData,
+  parseFormDataAsync,
+  parseFormValues,
+  parseFormValuesAsync,
+}

@@ -25,6 +25,9 @@ const withPrecision = (stamp: string, precision: number): string => {
   return full.slice(0, 20 + precision).padEnd(20 + precision, '0')
 }
 
+/** A decimal number, as `<input type="number">` accepts it. */
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+
 /** The text an `<input>` shows for a value of the schema. */
 const toText = (node: TextNode, value: unknown): string => {
   if (value === undefined || value === null) return ''
@@ -61,8 +64,14 @@ const fromText = (node: TextNode, text: string): unknown => {
   if (text === '') return node.nullable ? null : undefined
 
   if (node.kind === 'number') {
+    const trimmed = text.trim()
+
     // `Number('  ')` is 0, which nobody typed.
-    return text.trim() === '' ? fromText(node, '') : Number(text)
+    if (trimmed === '') return fromText(node, '')
+
+    // `Number()` also reads `0x10` and `Infinity`. Anything but a decimal
+    // number is not a number, which validation reports.
+    return DECIMAL.test(trimmed) ? Number(trimmed) : Number.NaN
   }
 
   if (node.kind !== 'date' || node.format === 'iso-date') return text

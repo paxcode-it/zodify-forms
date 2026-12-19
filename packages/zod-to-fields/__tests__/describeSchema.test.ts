@@ -540,7 +540,7 @@ describe('errors', () => {
     const schema = z.object({ user: z.object({ id: z.bigint() }) })
 
     expect(() => describeSchema(schema)).toThrow(
-      'Unsupported Zod type "bigint" at "user.id". Supported: string, number, boolean, date, enum, literal, object, array and discriminated union. To leave the field out, add .meta({ hidden: true }) to it.'
+      'Unsupported Zod type "bigint" at "user.id". Supported: string, number, boolean, date, file, enum, literal, object, array, intersection and discriminated union. To leave the field out, add .meta({ hidden: true }) to it.'
     )
   })
 
@@ -643,12 +643,14 @@ describe('zod/mini', () => {
 })
 
 describe('package entry and types', () => {
-  it('exports the four functions and nothing else', () => {
+  it('exports the six functions and nothing else', () => {
     expect(Object.keys(entry).sort()).toEqual([
       'describeSchema',
       'formValues',
       'parseFormData',
+      'parseFormDataAsync',
       'parseFormValues',
+      'parseFormValuesAsync',
     ])
     expect(entry.describeSchema).toBe(describeSchema)
   })

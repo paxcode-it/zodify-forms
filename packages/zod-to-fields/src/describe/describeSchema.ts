@@ -8,6 +8,7 @@ import type {
   FieldMeta,
   FieldNode,
   FieldOption,
+  FileNode,
   NodeBase,
   NumberNode,
   ObjectNode,
@@ -92,19 +93,12 @@ const describeBase = (chain: z4.$ZodType[], position: Position): NodeBase => {
     schema =>
       NOT_REQUIRED.has(typeOf(schema)) || typeOf(schema) === 'nonoptional'
   )
-  const withDefault = chain.find(
-    schema => typeOf(schema) === 'default' || typeOf(schema) === 'prefault'
-  )
-
   return {
     key: position.key,
     path: position.path,
     label: labelFrom(meta, position.labelKey),
     required: !decisive || typeOf(decisive) === 'nonoptional',
     nullable: chain.some(schema => typeOf(schema) === 'nullable'),
-    ...(withDefault && {
-      defaultValue: (withDefault as z4.$ZodDefault)._zod.def.defaultValue,
-    }),
     meta,
   }
 }
@@ -168,8 +162,12 @@ const describeNumber = (base: NodeBase, schema: z4.$ZodNumber): NumberNode => {
   return node
 }
 
-const toOption = (value: FieldOption['value'], name?: string): FieldOption => ({
-  label: humanize(name ?? String(value)),
+const toOption = (
+  value: FieldOption['value'],
+  labels: FieldMeta['optionLabels'],
+  name?: string
+): FieldOption => ({
+  label: labels?.[String(value)] ?? humanize(name ?? String(value)),
   value,
 })
 
@@ -178,14 +176,17 @@ const toOption = (value: FieldOption['value'], name?: string): FieldOption => ({
  * TypeScript enums also contain reverse mappings (`{ 0: 'Apple' }`), which
  * are not real members and are skipped.
  */
-const enumOptions = (entries: z4.util.EnumLike): FieldOption[] => {
+const enumOptions = (
+  entries: z4.util.EnumLike,
+  labels: FieldMeta['optionLabels']
+): FieldOption[] => {
   const numericValues = new Set(
     Object.values(entries).filter(value => typeof value === 'number')
   )
 
   return Object.entries(entries)
     .filter(([name]) => !numericValues.has(Number(name)))
-    .map(([name, value]) => toOption(value, name))
+    .map(([name, value]) => toOption(value, labels, name))
 }
 
 const isOptionValue = (value: unknown): value is string | number =>
@@ -311,8 +312,15 @@ const describeUnion = (
     }
   }
 
+  // Every option can label its own value.
+  const optionLabels: Record<string, string> = Object.assign(
+    {},
+    ...discriminatorMeta.map(meta => meta.optionLabels)
+  )
   // The first option that sets a metadata key decides its value.
   const meta: FieldMeta = Object.assign({}, ...discriminatorMeta.reverse())
+
+  if (Object.keys(optionLabels).length > 0) meta.optionLabels = optionLabels
 
   return {
     ...base,
@@ -326,25 +334,108 @@ const describeUnion = (
       required: base.required,
       nullable: false,
       meta,
-      options: variants.map(({ value }) => toOption(value)),
+      options: variants.map(({ value }) => toOption(value, optionLabels)),
     },
     variants,
   }
+}
+
+const describeFile = (base: NodeBase, schema: z4.$ZodType): FileNode => {
+  const node: FileNode = { ...base, kind: 'file' }
+
+  for (const check of checkDefs(schema)) {
+    if (check.check === 'mime_type') node.accept = check.mime as string[]
+    if (check.check === 'min_size') node.minSize = check.minimum as number
+    if (check.check === 'max_size') node.maxSize = check.maximum as number
+  }
+
+  return node
+}
+
+/**
+ * Fields of both sides. A key on both sides keeps its first place, and a
+ * key that one side hides and the other shows is a field. `skipKey` is the
+ * discriminator of a union on the other side, which that union describes.
+ */
+const mergeFields = (
+  first: Described,
+  second: Described,
+  skipKey?: string
+): Described => {
+  const keys = new Set(first.fields.map(({ key }) => key))
+  const fields = [
+    ...first.fields,
+    ...second.fields.filter(({ key }) => !keys.has(key)),
+  ].filter(({ key }) => key !== skipKey)
+  const shown = new Set(fields.map(({ key }) => key))
+  const hiddenKeys = [
+    ...new Set([...(first.hiddenKeys ?? []), ...(second.hiddenKeys ?? [])]),
+  ].filter(key => !shown.has(key) && key !== skipKey)
+
+  return hiddenKeys.length > 0 ? { fields, hiddenKeys } : { fields }
+}
+
+/**
+ * `a.and(b)`: two objects are one object, and an object with a
+ * discriminated union is that union with the fields of the object in every
+ * variant. Wrappers on a side are looked through; a `.default()` belongs
+ * on the intersection, not on one of its sides.
+ */
+const describeIntersection = (
+  base: NodeBase,
+  schema: z4.$ZodIntersection,
+  position: Position
+): ObjectNode | UnionNode => {
+  const inside = { ...position, ancestors: [...position.ancestors, schema] }
+  const [left, right] = [schema._zod.def.left, schema._zod.def.right].map(
+    side => describeChain(unwrapChain(side), inside)
+  ) as [FieldNode, FieldNode]
+
+  if (left.kind === 'object' && right.kind === 'object') {
+    return { ...base, kind: 'object', ...mergeFields(left, right) }
+  }
+
+  if (left.kind === 'object' && right.kind === 'union') {
+    return {
+      ...base,
+      kind: 'union',
+      discriminator: { ...right.discriminator, required: base.required },
+      variants: right.variants.map(variant => ({
+        value: variant.value,
+        ...mergeFields(left, variant, right.discriminator.key),
+      })),
+    }
+  }
+
+  if (left.kind === 'union' && right.kind === 'object') {
+    return {
+      ...base,
+      kind: 'union',
+      discriminator: { ...left.discriminator, required: base.required },
+      variants: left.variants.map(variant => ({
+        value: variant.value,
+        ...mergeFields(variant, right, left.discriminator.key),
+      })),
+    }
+  }
+
+  throw new Error(
+    `Unsupported intersection at "${position.path}": both sides have to be z.object(), or one of them a z.discriminatedUnion(), but got "${left.kind}" and "${right.kind}". ${HIDE_HINT}`
+  )
 }
 
 const unsupportedError = (type: string, path: string): Error => {
   const advice =
     type === 'union'
       ? 'Use z.discriminatedUnion() for conditional fields, or a union of string and number literals for a list of options.'
-      : 'Supported: string, number, boolean, date, enum, literal, object, array and discriminated union.'
+      : 'Supported: string, number, boolean, date, file, enum, literal, object, array, intersection and discriminated union.'
 
   return new Error(
     `Unsupported Zod type "${type}" at "${path}". ${advice} ${HIDE_HINT}`
   )
 }
 
-/** Describes a field from its wrapper chain (see `unwrapChain`). */
-const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
+const describeInner = (chain: z4.$ZodType[], position: Position): FieldNode => {
   const inner = chain.at(-1) as z4.$ZodTypes
   const base = describeBase(chain, position)
 
@@ -361,10 +452,17 @@ const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
       return { ...base, kind: 'boolean' }
     case 'date':
       return { ...base, kind: 'date', format: 'date' }
+    case 'file':
+      return describeFile(base, inner)
+    case 'intersection':
+      return describeIntersection(base, inner as z4.$ZodIntersection, position)
     case 'enum':
       return describeEnum(
         base,
-        enumOptions((inner as z4.$ZodEnum)._zod.def.entries)
+        enumOptions(
+          (inner as z4.$ZodEnum)._zod.def.entries,
+          base.meta.optionLabels
+        )
       )
     case 'object':
       return {
@@ -383,7 +481,7 @@ const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
       if (values.length > 0 && values.every(isOptionValue)) {
         return describeEnum(
           base,
-          values.map(value => toOption(value))
+          values.map(value => toOption(value, base.meta.optionLabels))
         )
       }
 
@@ -407,14 +505,45 @@ const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
   }
 }
 
+/** Describes a field from its wrapper chain (see `unwrapChain`). */
+const describeChain = (chain: z4.$ZodType[], position: Position): FieldNode => {
+  const node = describeInner(chain, position)
+  const withDefault = chain.find(
+    schema => typeOf(schema) === 'default' || typeOf(schema) === 'prefault'
+  ) as z4.$ZodDefault | undefined
+
+  if (withDefault) {
+    // Read from Zod every time: a default given as a function
+    // (`.default(() => new Date())`) returns a new value on every call.
+    Object.defineProperty(node, 'defaultValue', {
+      enumerable: true,
+      configurable: true,
+      get: (): unknown => withDefault._zod.def.defaultValue,
+      // Assigning a value replaces the getter, as on a plain object.
+      set(value: unknown) {
+        Object.defineProperty(node, 'defaultValue', {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value,
+        })
+      },
+    })
+  }
+
+  return node
+}
+
 /**
  * Describes a Zod 4 schema as a tree of field nodes: what to render for each
  * key, with its label, constraints, default value and metadata. Use it to
  * build a form, a table or any other UI from a schema.
  *
  * The schema has to be a `z.object()` (the result has `fields`) or a
- * `z.discriminatedUnion()` (the result has `discriminator` and `variants`).
- * Configure fields with `.meta({ label, description, placeholder, hidden })`.
+ * `z.discriminatedUnion()` (the result has `discriminator` and `variants`);
+ * an intersection of those (`a.and(b)`) is described as one of the two.
+ * Configure fields with
+ * `.meta({ label, description, placeholder, hidden, optionLabels })`.
  *
  * @throws If a field has a type that cannot be described. The message names
  * the path of the field. Add `.meta({ hidden: true })` to skip such a field.
@@ -454,7 +583,11 @@ function describeSchema(schema: z4.$ZodType): ObjectNode | UnionNode {
   const chain = unwrapChain(schema)
   const inner = chain.at(-1) as z4.$ZodType
 
-  if (typeOf(inner) !== 'object' && !isDiscriminatedUnion(inner)) {
+  if (
+    typeOf(inner) !== 'object' &&
+    typeOf(inner) !== 'intersection' &&
+    !isDiscriminatedUnion(inner)
+  ) {
     throw new Error(
       `describeSchema expects a z.object() or z.discriminatedUnion() schema, but got "${typeOf(inner)}".`
     )

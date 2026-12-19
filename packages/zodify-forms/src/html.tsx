@@ -12,6 +12,7 @@ import type {
   EnumFieldProps,
   FieldComponents,
   FieldProps,
+  FileFieldProps,
   FormErrorLayoutProps,
   LayoutComponents,
   MultiselectFieldProps,
@@ -203,6 +204,29 @@ function CheckboxGroupField(props: MultiselectFieldProps): ReactNode {
   )
 }
 
+function FileField(props: FileFieldProps): ReactNode {
+  const { field, id, node } = props
+
+  return (
+    <div data-field='file'>
+      <label htmlFor={id}>{props.label}</label>
+      <input
+        id={id}
+        type='file'
+        name={field.name}
+        ref={field.ref}
+        accept={node.accept?.join(',')}
+        onChange={field.onChange}
+        onBlur={field.onBlur}
+        required={props.required}
+        aria-invalid={props.error ? true : undefined}
+        aria-describedby={describedBy(props)}
+      />
+      <Hints id={id} description={props.description} error={props.error} />
+    </div>
+  )
+}
+
 function Fieldset(props: ObjectLayoutProps): ReactNode {
   return (
     <fieldset data-field={props.node.kind}>
@@ -215,19 +239,42 @@ function Fieldset(props: ObjectLayoutProps): ReactNode {
 }
 
 function ArrayFieldset(props: ArrayLayoutProps): ReactNode {
+  // A row of several fields is a group with a name, so "Remove" says which
+  // row it removes. A single value is named by its own label already.
+  const { kind } = props.node.element
+  const named = kind === 'object' || kind === 'union'
+
   return (
     <fieldset data-field='array'>
       <legend>{props.label}</legend>
       {props.description ? <p>{props.description}</p> : null}
-      {props.rows.map(row => (
-        <div key={row.key} data-row={row.index}>
-          {row.children}
-          {row.error ? <p role='alert'>{row.error}</p> : null}
-          <button type='button' onClick={row.remove}>
-            Remove
-          </button>
-        </div>
-      ))}
+      {props.rows.map(row => {
+        const content = (
+          <>
+            {row.children}
+            {row.error ? <p role='alert'>{row.error}</p> : null}
+            <button type='button' onClick={row.remove}>
+              Remove
+            </button>
+          </>
+        )
+
+        return named ? (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset needs a visible legend, and the row has none
+          <div
+            key={row.key}
+            data-row={row.index}
+            role='group'
+            aria-label={`${props.label} ${row.index + 1}`}
+          >
+            {content}
+          </div>
+        ) : (
+          <div key={row.key} data-row={row.index}>
+            {content}
+          </div>
+        )
+      })}
       <button type='button' onClick={props.append}>
         Add
       </button>
@@ -256,6 +303,7 @@ const htmlComponents: FieldComponents = {
   boolean: CheckboxField,
   enum: SelectField,
   multiselect: CheckboxGroupField,
+  file: FileField,
 }
 
 /** Plain, unstyled HTML layout components. The default for every part. */

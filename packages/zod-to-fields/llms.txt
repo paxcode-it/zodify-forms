@@ -2,15 +2,15 @@
 
 > Turns a Zod 4 schema into a description of the form fields it needs, builds the state of that form and validates what was submitted. Framework-agnostic, no dependencies besides the `zod` peer. ESM only.
 
-Install: `npm install zod-to-fields zod`. Import: `import { describeSchema, formValues, parseFormValues, parseFormData } from 'zod-to-fields'`. There is no default export and no other entry point.
+Install: `npm install zod-to-fields zod`. Import: `import { describeSchema, formValues, parseFormValues, parseFormData, parseFormValuesAsync, parseFormDataAsync } from 'zod-to-fields'`. There is no default export and no other entry point.
 
 ## API
 
 ### describeSchema(schema)
 
-Returns the root field node of a `z.object()` (`{ kind: 'object', fields }`) or a `z.discriminatedUnion()` (`{ kind: 'union', discriminator, variants }`).
+Returns the root field node of a `z.object()` (`{ kind: 'object', fields }`) or a `z.discriminatedUnion()` (`{ kind: 'union', discriminator, variants }`). An intersection (`a.and(b)`) of two objects is one `object` node; of an object and a discriminated union it is one `union` node with the fields of the object in every variant.
 
-Every node has: `kind`, `key`, `path` (dot path, `*` for array items: `tags.*.name`), `label`, `required`, `nullable`, `defaultValue?`, `meta`.
+Every node has: `kind`, `key`, `path` (dot path, `*` for array items: `tags.*.name`), `label`, `required`, `nullable`, `defaultValue?` (a default given as a function is called on every read), `meta`.
 
 | kind | from | extra properties |
 | --- | --- | --- |
@@ -18,8 +18,9 @@ Every node has: `kind`, `key`, `path` (dot path, `*` for array items: `tags.*.na
 | `number` | `z.number()`, `z.int()`, `z.coerce.number()` | `int`, `min?`, `max?` |
 | `boolean` | `z.boolean()` | |
 | `date` | `z.date()`, `z.iso.date()`, `z.iso.datetime()` | `format`: `'date'`, `'iso-date'`, `'iso-datetime'` (plus `precision?`, `local?`) |
+| `file` | `z.file()` | `accept?` (MIME types), `minSize?`, `maxSize?` |
 | `enum` | `z.enum()`, `z.literal()`, unions of literals | `options: { label, value }[]` |
-| `object` | `z.object()` | `fields: FieldNode[]` |
+| `object` | `z.object()`, `a.and(b)` | `fields: FieldNode[]`, `hiddenKeys?` |
 | `array` | `z.array()` | `element: FieldNode`, `minItems?`, `maxItems?` |
 | `union` | `z.discriminatedUnion()` | `discriminator: EnumNode`, `variants: { value, fields }[]` |
 
@@ -27,21 +28,27 @@ Wrappers (`.optional()`, `.nullable()`, `.default()`, `.transform()`, `z.lazy()`
 
 ### formValues(schema, values?)
 
-Returns the state to put in the controls of a form. Text, number and date fields hold the text of their input (`''` when empty, `'30'` for 30); booleans hold `true`/`false`; enums hold the option value; objects, arrays and unions nest. Without `values` it starts from `.default()` values; with `values` it shows an existing record.
+Returns the state to put in the controls of a form. Text, number and date fields hold the text of their input (`''` when empty, `'30'` for 30); booleans hold `true`/`false`; enums hold the option value; files hold the `File` or `undefined`; objects, arrays and unions nest. Without `values` it starts from `.default()` values; with `values` it shows an existing record.
 
 Also accepts a node: `formValues(arrayNode.element)` is a new array row, `formValues(unionNode, { type: 'company' })` is the union after switching variant.
 
 ### parseFormValues(schema, state)
 
-Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`. An empty required field gets `'Required'`; change it with a third argument `{ requiredMessage }` or with `z.string({ error: '...' })` on the schema (the message of `.min(1, '...')` is not used for an empty input). An optional object that was left untouched and an optional union with no variant chosen become `undefined`.
+Converts the state from `formValues` (after the user edited it) and validates it with the schema. Returns `{ success: true, data }` (`data` typed as the output of the schema) or `{ success: false, errors, issues }`, where `errors` maps the dot path of each invalid field (`'tags.0.name'`) to its first message and form-level issues are under `''`. An empty required field gets `'Required'`; change it with a third argument `{ requiredMessage }` or with `z.string({ error: '...' })` on the schema (the message of `.min(1, '...')` is not used for an empty input). An optional object that was left untouched and an optional union with no variant chosen become `undefined`. Number fields read decimal text only (`'0x10'` is invalid).
 
 ### parseFormData(schema, formData)
 
-The same for a submitted `FormData` or `URLSearchParams` (server actions, route handlers). Controls must be named with the dot path of their field: `email`, `address.city`, `tags.0.name`. A checkbox that is absent is `false` (a hidden input with the same name and `value="false"` in front of it is fine). Options are matched by the text of their value. Hidden fields are read as text from `<input type="hidden">`.
+The same for a submitted `FormData` or `URLSearchParams` (server actions, route handlers). Controls must be named with the dot path of their field: `email`, `address.city`, `tags.0.name`. A checkbox that is absent is `false` (a hidden input with the same name and `value="false"` in front of it is fine). Options are matched by the text of their value. Hidden fields are read as text from `<input type="hidden">`. Row indexes may have gaps (`tags.0`, `tags.2`); messages are reported under the posted name (`tags.2.name`). A `z.file()` field reads the `File` of `<input type="file">` (none chosen = no value); `z.array(z.file())` reads all files of a `multiple` input.
+
+### parseFormValuesAsync(schema, state) and parseFormDataAsync(schema, formData)
+
+The same two functions for schemas with async checks (`.refine(async ...)`): same arguments, a promise of the same result. The sync functions throw for such a schema and name the async one.
 
 ## How to use it well
 
-- Configure fields in the schema with Zod's own `.meta({ label, description, placeholder, hidden })`. Other keys pass through in `node.meta`.
+- Configure fields in the schema with Zod's own `.meta({ label, description, placeholder, hidden, optionLabels })`. Other keys pass through in `node.meta`.
+- Label enum options with `.meta({ optionLabels: { admin: 'Administrator' } })`, keyed by the text of the value. Options left out get a readable form of their name. For a discriminated union, put `label` and `optionLabels` on the discriminator literal of a variant.
+- For fields shared by every variant of a discriminated union, intersect: `z.object({ email: z.email() }).and(z.discriminatedUnion('type', [...]))`.
 - Use `.meta({ hidden: true })` for values the user does not edit, such as an `id`: the field has no node, and `formValues` and `parseFormValues` carry its value from the record to the parsed data. The parent node lists these keys in `hiddenKeys`.
 - `z.literal(true)` is a `boolean` node: a checkbox that has to be checked ("I agree").
 - An optional `z.discriminatedUnion()` has a discriminator with `required: false`: render an empty choice for "none".
@@ -49,6 +56,7 @@ The same for a submitted `FormData` or `URLSearchParams` (server actions, route 
 - Model conditional fields as `z.discriminatedUnion()`. Do not add `visibleWhen`-style predicates; the union already says which fields apply and validates them.
 - Render with a `switch (node.kind)`. TypeScript narrows the node in each case.
 - Keep one state object from `formValues(schema)`, write user input into it as text, and call `parseFormValues(schema, state)` on submit. Do not convert numbers or dates yourself.
+- A default given as a function (`.default(() => new Date())`) is called for every form `formValues` builds.
 - For a field with a type that has no node (`z.bigint()`, `z.record()`, `z.tuple()`, plain unions), add `.meta({ hidden: true })` to leave it out, or `describeSchema` throws an error that names the path.
 - Zod 3 schemas are not supported. With `zod@^3.25`, import schemas from `zod/v4`.
 

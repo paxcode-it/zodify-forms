@@ -65,6 +65,9 @@ const setText = (event: Event): void =>
 const setChecked = (event: Event): void =>
   props.form.setValue(props.path, (event.target as HTMLInputElement).checked)
 
+const setFile = (event: Event): void =>
+  props.form.setValue(props.path, (event.target as HTMLInputElement).files?.[0])
+
 const addRow = (): void => {
   if (props.node.kind === 'array') {
     props.form.setValue(props.path, [
@@ -163,6 +166,20 @@ const removeRow = (index: number): void =>
         {{ option.label }}
       </option>
     </select>
+    <p v-if="error" role="alert">{{ error }}</p>
+  </div>
+
+  <!-- A file input cannot be given a value, so it only reports changes. -->
+  <div v-else-if="node.kind === 'file'">
+    <label :for="id">{{ node.label }}</label>
+    <input
+      :id="id"
+      :name="path"
+      type="file"
+      :accept="node.accept?.join(',')"
+      :aria-invalid="error ? true : undefined"
+      @change="setFile"
+    />
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 

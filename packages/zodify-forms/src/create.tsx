@@ -9,15 +9,18 @@ import type * as z4 from 'zod/v4/core'
 import { describeSchema, type FieldNode, formValues } from 'zod-to-fields'
 
 import { htmlComponents, htmlLayout } from '@/html'
-import { locate, topLevelKeys } from '@/paths'
+import { joinPath, type Located, locate, topLevelKeys } from '@/paths'
 import {
   Contents,
   DiscriminatorView,
   type Instance,
   NodeView,
   type Overrides,
+  type Row,
+  RowArrayView,
+  untranslated,
 } from '@/render'
-import { createResolver } from '@/resolver'
+import { createResolver, placeMessages } from '@/resolver'
 import type {
   AnyFieldComponent,
   FieldComponents,
@@ -25,6 +28,7 @@ import type {
   FormProps,
   LayoutComponents,
   RootSlotProps,
+  Translate,
   UseFormOptions,
   ZodifyForms,
 } from '@/types'
@@ -67,6 +71,26 @@ const isEvent = (value: unknown): boolean =>
   ('nativeEvent' in value ||
     (typeof Event === 'function' && value instanceof Event))
 
+/**
+ * Shows the messages that `onSubmit` returned, next to their fields. The
+ * first field with a message takes focus.
+ */
+const showMessages = (instance: Instance, result: unknown): void => {
+  const errors = (result as { errors?: unknown } | null | undefined)?.errors
+
+  if (typeof errors !== 'object' || errors === null) return
+
+  const placed = placeMessages(instance, errors as Record<string, unknown>)
+
+  for (const [index, [target, message]] of placed.entries()) {
+    instance.rhf.setError(
+      target,
+      { type: 'server', message },
+      { shouldFocus: index === 0 }
+    )
+  }
+}
+
 function RootView({
   instance,
   onSubmit,
@@ -77,18 +101,20 @@ function RootView({
     <form
       noValidate
       {...rest}
-      onSubmit={instance.rhf.handleSubmit(values => onSubmit(values))}
+      onSubmit={instance.rhf.handleSubmit(async values =>
+        showMessages(instance, await onSubmit(values))
+      )}
     >
       {children}
     </form>
   )
 }
 
-function FieldView({
-  instance,
-  name,
-  ...overrides
-}: Overrides & { instance: Instance; name: string }): ReactNode {
+/**
+ * The node of a field by its name, or `null` while the field belongs to a
+ * variant that is not selected.
+ */
+const useLocated = (instance: Instance, name: string): Located | null => {
   const { root } = instance
   // Which discriminators decide whether this field exists right now.
   const { guards } = locate(root, name)
@@ -100,16 +126,23 @@ function FieldView({
     path => selected[paths.indexOf(path)] as unknown
   )
 
-  if (!found) {
-    if (!locate(root, name).found) {
-      throw new Error(
-        `Unknown field "${name}". Fields of this form: ${topLevelKeys(root).join(', ')}. Use a dot path for nested fields, such as "address.city" or "tags.0.name".`
-      )
-    }
-
-    // The field belongs to a variant that is not selected.
-    return null
+  if (!found && !locate(root, name).found) {
+    throw new Error(
+      `Unknown field "${name}". Fields of this form: ${topLevelKeys(root).join(', ')}. Use a dot path for nested fields, such as "address.city" or "tags.0.name".`
+    )
   }
+
+  return found ?? null
+}
+
+function FieldView({
+  instance,
+  name,
+  ...overrides
+}: Overrides & { instance: Instance; name: string }): ReactNode {
+  const found = useLocated(instance, name)
+
+  if (!found) return null
 
   if (found.discriminatorOf) {
     return (
@@ -128,6 +161,51 @@ function FieldView({
       node={found.node}
       path={name}
       overrides={overrides}
+    />
+  )
+}
+
+function ArrayView({
+  instance,
+  name,
+  children,
+  ...overrides
+}: Overrides & {
+  instance: Instance
+  name: string
+  children: (row: Row) => ReactNode
+}): ReactNode {
+  const found = useLocated(instance, name)
+
+  if (!found) return null
+
+  const { node } = found
+  const rows =
+    node.kind === 'array' &&
+    (node.element.kind === 'object' || node.element.kind === 'union')
+
+  if (!rows) {
+    // In a union, another variant may have rows under this name. The
+    // selected one does not, so there is nothing to lay out right now.
+    if (locate(instance.root, name).guards.length > 0) return null
+
+    const actual =
+      node.kind === 'array'
+        ? `an array of ${node.element.kind}`
+        : `of kind ${node.kind}`
+
+    throw new Error(
+      `form.Array needs an array of objects, but "${name}" is ${actual}. Render it with <form.Field name="${name}" />.`
+    )
+  }
+
+  return (
+    <RowArrayView
+      instance={instance}
+      node={node}
+      path={name}
+      overrides={overrides}
+      renderRow={children}
     />
   )
 }
@@ -155,10 +233,21 @@ function FieldsView({
 
 function FormErrorView({ instance }: { instance: Instance }): ReactNode {
   const { errors } = useFormState({ control: instance.rhf.control })
+  const translate = instance.useTranslate()
   const message = errors.root?.message
+  const orphan = instance.orphan.current
   const Layout = instance.layout.formError
 
-  return message ? <Layout message={message} /> : null
+  if (!message) return null
+
+  // A message about a field that is not on screen is made of its label
+  // and its message, which are translated as they would be in the field.
+  const text =
+    orphan && orphan.text === message
+      ? `${translate(orphan.label, { type: 'label', path: orphan.path })}: ${translate(orphan.message, { type: 'error', path: orphan.path })}`
+      : translate(message, { type: 'error', path: '' })
+
+  return <Layout message={text} />
 }
 
 function SubmitView({
@@ -208,6 +297,38 @@ const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => {
     (before, after) =>
       sameList(before.only, after.only) && sameList(before.except, after.except)
   )
+  // The `Field` of a row: one component per row path, kept for as long as
+  // the form lives. It is bound to its row and not to the place it is
+  // rendered in, so the field of an outer row works inside an inner array.
+  type RowField = (props: Overrides & { name: string }) => ReactNode
+  const rowFields = new Map<string, RowField>()
+  const rowField = (rowPath: string): RowField => {
+    let Component = rowFields.get(rowPath)
+
+    if (!Component) {
+      Component = memo((props: Overrides & { name: string }) => (
+        <FieldView
+          instance={instance}
+          {...props}
+          name={joinPath(rowPath, props.name)}
+        />
+      )) as unknown as RowField
+      rowFields.set(rowPath, Component)
+    }
+
+    return Component
+  }
+  // Not memoized: the function that lays out a row is new on every render.
+  // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
+  const Rows = (
+    props: Overrides & { name: string; children: (row: never) => ReactNode }
+  ): ReactNode => (
+    <ArrayView instance={instance} {...props}>
+      {({ index, path, remove }) =>
+        props.children({ index, remove, Field: rowField(path) } as never)
+      }
+    </ArrayView>
+  )
   // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
   const FormError = memo(() => <FormErrorView instance={instance} />)
   // biome-ignore lint/correctness/noComponentHookFactories: created once per form, from a state initializer
@@ -221,6 +342,7 @@ const createApi = (instance: Instance): FormApi<z4.$ZodType, string> => {
     // describe how they are called.
     Field: Field as unknown as FormApi<z4.$ZodType, string>['Field'],
     Fields: Fields as unknown as FormApi<z4.$ZodType, string>['Fields'],
+    Array: Rows as unknown as FormApi<z4.$ZodType, string>['Array'],
     FormError: FormError as unknown as FormApi<
       z4.$ZodType,
       string
@@ -251,6 +373,28 @@ interface ZodifyFormsOptions<Extra extends Record<string, AnyFieldComponent>> {
    * A message set on the schema (`z.string({ error: '...' })`) wins.
    */
   requiredMessage?: string
+  /**
+   * A hook that returns the function to translate the texts that come from
+   * the schema: labels, descriptions, placeholders, labels of options and
+   * validation messages. It is called in every field, so it may use
+   * context, such as the `useTranslations` of an i18n library. Texts set
+   * on a slot (`<form.Field label="..." />`) are used as written.
+   *
+   * @example
+   * createZodifyForms({
+   *   useTranslate: () => {
+   *     const t = useTranslations('forms')
+   *
+   *     // "label.address.city", "option.role.admin", "error.email"
+   *     return (text, { type, path, value }) => {
+   *       const key = [type, path, value].filter(part => part !== undefined).join('.')
+   *
+   *       return t.has(key) ? t(key) : text
+   *     }
+   *   },
+   * })
+   */
+  useTranslate?: () => Translate
 }
 
 /**
@@ -284,6 +428,7 @@ const createZodifyForms = <
     ...options.components,
   } as Record<Names, AnyFieldComponent>
   const layout: LayoutComponents = { ...htmlLayout, ...options.layout }
+  const useTranslate = options.useTranslate ?? (() => untranslated)
 
   // biome-ignore lint/correctness/noComponentHookFactories: createZodifyForms runs once, at module level
   const useForm = <Schema extends z4.$ZodType>({
@@ -305,6 +450,7 @@ const createZodifyForms = <
       root,
       requiredMessage: options.requiredMessage,
       shown: new Map<string, number>(),
+      orphan: {},
     }))
 
     source.schema = schema
@@ -327,6 +473,8 @@ const createZodifyForms = <
         components,
         layout,
         shown: source.shown,
+        orphan: source.orphan,
+        useTranslate,
       }
 
       return createApi(instance)

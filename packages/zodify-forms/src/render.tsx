@@ -1,4 +1,12 @@
-import { type ReactNode, useEffect, useId, useReducer, useRef } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useReducer,
+  useRef,
+} from 'react'
 import {
   type FieldValues,
   get,
@@ -15,6 +23,7 @@ import {
   type DateNode,
   type EnumNode,
   type FieldNode,
+  type FileNode,
   formValues,
   type LeafNode,
   type NumberNode,
@@ -24,12 +33,15 @@ import {
 } from 'zod-to-fields'
 
 import { joinPath, matchOption } from '@/paths'
+import type { Orphan } from '@/resolver'
 import type {
   AnyFieldComponent,
   ArrayRow,
   FieldControl,
   FieldOverrides,
   LayoutComponents,
+  TextInfo,
+  Translate,
 } from '@/types'
 
 /** Everything the views of one form share. */
@@ -41,6 +53,41 @@ type Instance = {
   layout: LayoutComponents
   /** Paths that are on screen right now, with how many views show each. */
   shown: Map<string, number>
+  /** The message of the form, when it is about a field off screen. */
+  orphan: { current?: Orphan | undefined }
+  /** The hook given to `createZodifyForms`, or one that changes nothing. */
+  useTranslate: () => Translate
+}
+
+/** Leaves every text as the schema has it. */
+const untranslated: Translate = text => text
+
+/** The options of an enum, with their labels translated. */
+const withOptions = (node: EnumNode, translate: Translate): EnumNode => ({
+  ...node,
+  options: node.options.map(option => ({
+    ...option,
+    label: translate(option.label, {
+      type: 'option',
+      path: node.path,
+      value: option.value,
+    }),
+  })),
+})
+
+/** The node a component gets: the labels of its options are translated. */
+const translated = <Node extends FieldNode>(
+  node: Node,
+  translate: Translate
+): Node => {
+  if (translate === untranslated) return node
+  if (node.kind === 'enum') return withOptions(node, translate) as Node
+
+  if (node.kind === 'array' && node.element.kind === 'enum') {
+    return { ...node, element: withOptions(node.element, translate) }
+  }
+
+  return node
 }
 
 type Overrides = FieldOverrides<string>
@@ -53,18 +100,47 @@ type ViewProps<Node extends FieldNode = FieldNode> = {
   overrides?: Overrides | undefined
 }
 
-/** Label, description and placeholder, with the slot's overrides applied. */
-const texts = (
-  node: FieldNode,
-  overrides: Overrides | undefined
-): { label: string; description?: string; placeholder?: string } => {
-  const description = overrides?.description ?? node.meta.description
-  const placeholder = overrides?.placeholder ?? node.meta.placeholder
+type Texts<Node extends FieldNode> = {
+  /** Label, description and placeholder, to spread on a component. */
+  texts: { label: string; description?: string; placeholder?: string }
+  /** The node, with the labels of its options translated. */
+  node: Node
+  /** A validation message as it is shown. */
+  message: (text: string | undefined, path?: string) => string | undefined
+}
+
+/**
+ * The texts of a field as they are shown: what a slot sets wins and is used
+ * as written; what comes from the schema goes through `useTranslate`.
+ */
+const useTexts = <Node extends FieldNode>({
+  instance,
+  node,
+  overrides,
+}: ViewProps<Node>): Texts<Node> => {
+  const translate = instance.useTranslate()
+  const { path } = node
+  const fromSchema = (
+    type: TextInfo['type'],
+    text: string | undefined
+  ): string | undefined =>
+    text === undefined ? undefined : translate(text, { type, path })
+  const description =
+    overrides?.description ?? fromSchema('description', node.meta.description)
+  const placeholder =
+    overrides?.placeholder ?? fromSchema('placeholder', node.meta.placeholder)
 
   return {
-    label: overrides?.label ?? node.label,
-    ...(description !== undefined && { description }),
-    ...(placeholder !== undefined && { placeholder }),
+    texts: {
+      label: overrides?.label ?? translate(node.label, { type: 'label', path }),
+      ...(description !== undefined && { description }),
+      ...(placeholder !== undefined && { placeholder }),
+    },
+    node: useMemo(() => translated(node, translate), [node, translate]),
+    message: (text, at = path) =>
+      text === undefined
+        ? undefined
+        : translate(text, { type: 'error', path: at }),
   }
 }
 
@@ -123,6 +199,14 @@ const useOwnErrors = (instance: Instance, path: string): unknown =>
     exact: true,
   }).errors
 
+/** Text that is the same for the same values. Files count by their facts. */
+const signature = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    typeof Blob === 'function' && item instanceof Blob
+      ? [(item as File).name, item.size, (item as File).lastModified]
+      : item
+  ) ?? ''
+
 /**
  * Validates a group again when its values change while it shows a message
  * of its own. React Hook Form only does that for single fields and arrays.
@@ -132,13 +216,28 @@ const useRevalidation = (
   path: string,
   active: boolean
 ): void => {
-  const { control, trigger } = instance.rhf
+  const { control, trigger, getValues } = instance.rhf
   const value = useWatch({ control, name: path, disabled: !active })
+  const last = useRef<string | undefined>(undefined)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the values of the group change
   useEffect(() => {
-    if (active) void trigger(path)
-  }, [value])
+    if (!active) {
+      last.current = undefined
+
+      return
+    }
+
+    // `value` is a new object whenever the form reports anything, so the
+    // values are compared by what they hold. The first look only remembers
+    // them: validating at once would drop a message that came from the
+    // server, which the schema knows nothing about.
+    const now = signature(getValues(path))
+
+    if (last.current !== undefined && last.current !== now) void trigger(path)
+
+    last.current = now
+  }, [value, active])
 }
 
 /** The value in a change: taken from the event of a native control. */
@@ -151,11 +250,17 @@ const changedValue = (change: unknown): unknown => {
     type?: string
     checked?: boolean
     multiple?: boolean
+    files?: Iterable<unknown> & { [index: number]: unknown }
     selectedOptions?: Iterable<{ value: string }>
     value?: unknown
   }
 
   if (control.type === 'checkbox') return control.checked
+  if (control.type === 'file') {
+    return control.multiple
+      ? Array.from(control.files ?? [])
+      : control.files?.[0]
+  }
   if (control.multiple && control.selectedOptions) {
     return Array.from(control.selectedOptions, option => option.value)
   }
@@ -208,6 +313,7 @@ function TextView(props: ViewProps<TextNode>): ReactNode {
     exact: true,
   })
   const Component = componentFor(props, node.kind)
+  const shown = useTexts(props)
   const registered = rhf.register(path)
   const element = useRef<unknown>(null)
   const readsValue = useRef(false)
@@ -254,32 +360,92 @@ function TextView(props: ViewProps<TextNode>): ReactNode {
     },
   }
 
-  // `value` is not enumerable: `<input {...field} />` must not get one,
-  // which would make the input controlled.
-  const field = Object.defineProperty(control, 'value', {
-    enumerable: false,
-    get: () => {
-      readsValue.current = true
+  const text = (): unknown => (rhf.getValues(path) as unknown) ?? ''
 
-      return (rhf.getValues(path) as unknown) ?? ''
+  const field = Object.defineProperties(control, {
+    // Not enumerable: `<input {...field} />` must not get a `value`, which
+    // would make the input controlled.
+    value: {
+      enumerable: false,
+      get: () => {
+        readsValue.current = true
+
+        return text()
+      },
+    },
+    // What the input starts with. Without it, HTML rendered on the server
+    // has empty inputs. A component that reads `value` is controlled, and
+    // React does not accept both.
+    defaultValue: {
+      enumerable: true,
+      get: () => (readsValue.current ? undefined : text()),
     },
   }) as FieldControl<string>
 
   return (
     <Component
-      {...texts(node, props.overrides)}
+      {...shown.texts}
       field={field}
       id={id}
       required={node.required}
-      error={messageAt(errors, path)}
-      node={node}
+      error={shown.message(messageAt(errors, path))}
+      node={shown.node}
     />
   )
 }
 
-/** A checkbox, a select or another control that shows a chosen value. */
+type FileInput = { type: 'file'; files: FileList | null; value: string }
+
+const isFileInput = (element: unknown): element is FileInput =>
+  isControl(element) && (element as { type?: string }).type === 'file'
+
+/**
+ * Keeps a file input in step with the form. A browser lets a script empty
+ * such an input or hand it a file, and nothing else, so the input is not
+ * controlled the React way. Without this it would go on showing a file
+ * that a reset, a removed row or another variant has taken away.
+ *
+ * @returns The `ref` to give the component, which also remembers the input.
+ */
+const useFileInput = (
+  node: FieldNode,
+  value: unknown,
+  ref: (element: unknown) => void
+): ((element: unknown) => void) => {
+  const element = useRef<unknown>(null)
+  const active = node.kind === 'file'
+
+  useEffect(() => {
+    const input = element.current
+
+    if (!active || !isFileInput(input)) return
+
+    const shown = input.files?.[0]
+
+    if (shown === value || (shown === undefined && value === undefined)) return
+
+    if (value instanceof File && typeof DataTransfer === 'function') {
+      const transfer = new DataTransfer()
+
+      transfer.items.add(value)
+      input.files = transfer.files
+    } else {
+      input.value = ''
+    }
+  }, [active, value])
+
+  return useCallback(
+    (control: unknown) => {
+      element.current = control
+      ref(control)
+    },
+    [ref]
+  )
+}
+
+/** A checkbox, a select, a file input: a control that holds a chosen value. */
 function ChoiceView(
-  props: ViewProps<BooleanNode | EnumNode> & {
+  props: ViewProps<BooleanNode | EnumNode | FileNode> & {
     /** Replaces writing the value to the form, for discriminators. */
     onChoose?: (value: unknown) => void
   }
@@ -291,6 +457,8 @@ function ChoiceView(
     name: path,
   })
   const Component = componentFor(props, node.kind)
+  const shown = useTexts(props)
+  const ref = useFileInput(node, field.value, field.ref)
 
   useShown(instance, path)
 
@@ -304,18 +472,18 @@ function ChoiceView(
 
   return (
     <Component
-      {...texts(node, props.overrides)}
+      {...shown.texts}
       field={{
         name: field.name,
         value: node.kind === 'boolean' ? field.value === true : field.value,
         onChange,
         onBlur: field.onBlur,
-        ref: field.ref,
+        ref,
       }}
       id={id}
       required={node.required}
-      error={fieldState.error?.message}
-      node={node}
+      error={shown.message(fieldState.error?.message)}
+      node={shown.node}
     />
   )
 }
@@ -340,6 +508,7 @@ function MultiselectView(props: ViewProps<ArrayNode>): ReactNode {
   const { errors } = useFormState({ control: instance.rhf.control, name: path })
   const Component = componentFor(props, 'multiselect')
   const element = node.element as EnumNode
+  const shown = useTexts(props)
 
   useShown(instance, path)
 
@@ -355,7 +524,7 @@ function MultiselectView(props: ViewProps<ArrayNode>): ReactNode {
 
   return (
     <Component
-      {...texts(node, props.overrides)}
+      {...shown.texts}
       field={{
         name: field.name,
         value: Array.isArray(field.value) ? field.value : [],
@@ -365,8 +534,10 @@ function MultiselectView(props: ViewProps<ArrayNode>): ReactNode {
       }}
       id={id}
       required={node.required}
-      error={messageAt(errors, `${path}.root`) ?? messageAt(errors, path)}
-      node={node}
+      error={shown.message(
+        messageAt(errors, `${path}.root`) ?? messageAt(errors, path)
+      )}
+      node={shown.node}
     />
   )
 }
@@ -378,20 +549,24 @@ function ItemView(
     position: number
     onChange: (value: unknown) => void
     onBlur: () => void
+    /** Hands over the control of the item, for focus on a message. */
+    onElement: (element: unknown) => void
   }
 ): ReactNode {
   const { instance, node, path } = props
   const id = useId()
   const { errors } = useFormState({ control: instance.rhf.control, name: path })
   const Component = componentFor(props, node.kind)
-  const { label, ...rest } = texts(node, props.overrides)
+  const shown = useTexts(props)
+  const { label, ...rest } = shown.texts
+  const ref = useFileInput(node, props.value, props.onElement)
 
   useShown(instance, path)
 
   const value =
     node.kind === 'boolean'
       ? props.value === true
-      : node.kind === 'enum'
+      : node.kind === 'enum' || node.kind === 'file'
         ? props.value
         : (props.value ?? '')
 
@@ -410,12 +585,12 @@ function ItemView(
           )
         },
         onBlur: props.onBlur,
-        ref: () => {},
+        ref,
       }}
       id={id}
       required={node.required}
-      error={messageAt(errors, path)}
-      node={node}
+      error={shown.message(messageAt(errors, path))}
+      node={shown.node}
     />
   )
 }
@@ -428,8 +603,46 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
   const items: unknown[] = Array.isArray(field.value) ? field.value : []
   const element = node.element as LeafNode
   const Layout = instance.layout.array
+  const shown = useTexts(props)
+  const controls = useRef(new Map<number, unknown>())
 
   useShown(instance, path)
+
+  // The array is one field to React Hook Form. When it is invalid, focus
+  // goes to the first item with a message, or to the first item. Handed
+  // over after every render: a reset makes React Hook Form forget it.
+  useEffect(() => {
+    field.ref({
+      focus: () => {
+        const positions = [...controls.current.keys()].sort((a, b) => a - b)
+        const invalid = positions.find(
+          position => instance.rhf.getFieldState(joinPath(path, position)).error
+        )
+        const control = controls.current.get(invalid ?? positions[0] ?? 0) as
+          | { focus?: () => void }
+          | undefined
+
+        control?.focus?.()
+      },
+    })
+  })
+
+  // One function per position, kept between renders, so that React does
+  // not detach and attach every control on every render.
+  const setters = useRef(new Map<number, (control: unknown) => void>())
+  const setControl = (index: number): ((control: unknown) => void) => {
+    let setter = setters.current.get(index)
+
+    if (!setter) {
+      setter = control => {
+        if (control) controls.current.set(index, control)
+        else controls.current.delete(index)
+      }
+      setters.current.set(index, setter)
+    }
+
+    return setter
+  }
 
   const rows: ArrayRow[] = items.map((item, index) => ({
     // Items have no identity besides their position.
@@ -447,14 +660,15 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
           field.onChange(items.map((old, at) => (at === index ? next : old)))
         }
         onBlur={field.onBlur}
+        onElement={setControl(index)}
       />
     ),
   }))
 
   return (
     <Layout
-      {...texts(node, props.overrides)}
-      error={messageAt(errors, `${path}.root`)}
+      {...shown.texts}
+      error={shown.message(messageAt(errors, `${path}.root`))}
       node={node}
       rows={rows}
       append={() => field.onChange([...items, formValues(element)])}
@@ -462,29 +676,54 @@ function ValueArrayView(props: ViewProps<ArrayNode>): ReactNode {
   )
 }
 
+/** What a function that lays out a row is called with. */
+type Row = {
+  index: number
+  /** Concrete path of the row, such as `guests.0`. */
+  path: string
+  remove: () => void
+}
+
 /** An array of objects (or unions): rows are tracked by React Hook Form. */
-function RowArrayView(props: ViewProps<ArrayNode>): ReactNode {
-  const { instance, node, path } = props
+function RowArrayView(
+  props: ViewProps<ArrayNode> & {
+    /** Lays out a row by hand, in place of all its fields in schema order. */
+    renderRow?: ((row: Row) => ReactNode) | undefined
+  }
+): ReactNode {
+  const { instance, node, path, renderRow } = props
   const { fields, append, remove } = useFieldArray({
     control: instance.rhf.control,
     name: path,
   })
   const errors = useOwnErrors(instance, path)
   const Layout = instance.layout.array
+  const shown = useTexts(props)
 
   const rows: ArrayRow[] = fields.map((row, index) => ({
     key: row.id,
     index,
     remove: () => remove(index),
-    error: messageAt(errors, `${joinPath(path, index)}.root`),
+    error: shown.message(
+      messageAt(errors, `${joinPath(path, index)}.root`),
+      node.element.path
+    ),
     children: (
       <>
         <Shown instance={instance} path={joinPath(path, index)} />
-        <Contents
-          instance={instance}
-          node={node.element as ObjectNode | UnionNode}
-          path={joinPath(path, index)}
-        />
+        {renderRow ? (
+          renderRow({
+            index,
+            path: joinPath(path, index),
+            remove: () => remove(index),
+          })
+        ) : (
+          <Contents
+            instance={instance}
+            node={node.element as ObjectNode | UnionNode}
+            path={joinPath(path, index)}
+          />
+        )}
       </>
     ),
   }))
@@ -498,8 +737,8 @@ function RowArrayView(props: ViewProps<ArrayNode>): ReactNode {
 
   return (
     <Layout
-      {...texts(node, props.overrides)}
-      error={messageAt(errors, `${path}.root`)}
+      {...shown.texts}
+      error={shown.message(messageAt(errors, `${path}.root`))}
       node={node}
       rows={rows}
       append={() => append(formValues(node.element) as FieldValues)}
@@ -515,6 +754,49 @@ function Shown(props: { instance: Instance; path: string }): ReactNode {
 }
 
 type Filter = (key: string) => boolean
+
+/**
+ * The part of the state of a union that survives a change of variant: the
+ * fields that the old and the new variant both have, described the same
+ * way. A field that only shares its key, such as `value` being an e-mail in
+ * one variant and a phone number in the other, starts empty.
+ */
+const sharedValues = (
+  node: UnionNode,
+  state: unknown,
+  next: unknown
+): Record<string, unknown> => {
+  const { discriminator, variants } = node
+  const record = (state ?? {}) as Record<string, unknown>
+  const variantOf = (value: unknown) =>
+    variants.find(
+      variant => variant.value === matchOption(discriminator, value)
+    )
+  const before = variantOf(record[discriminator.key])
+  const after = variantOf(next)
+  const fields = new Map(before?.fields.map(field => [field.key, field]))
+  // Defaults are left out: reading one may compute a new value, and two
+  // fields that differ in nothing else are the same field to a person.
+  const describe = (field: FieldNode): string =>
+    JSON.stringify(field, (key, value: unknown) =>
+      key === 'defaultValue' ? undefined : value
+    )
+  const isShared = (field: FieldNode): boolean => {
+    const other = fields.get(field.key)
+
+    return (
+      other !== undefined &&
+      (other === field || describe(other) === describe(field))
+    )
+  }
+  const hidden = new Set(before?.hiddenKeys)
+  const keys = [
+    ...(after?.fields ?? []).filter(isShared).map(field => field.key),
+    ...(after?.hiddenKeys ?? []).filter(key => hidden.has(key)),
+  ]
+
+  return Object.fromEntries(keys.map(key => [key, record[key]]))
+}
 
 /** The field that selects the variant of a union. */
 function DiscriminatorView(
@@ -536,10 +818,27 @@ function DiscriminatorView(
       path={joinPath(path, discriminator.key)}
       overrides={props.overrides}
       // Choosing a variant replaces the whole value of the union, so fields
-      // of the previous variant start fresh, without its messages.
+      // of the previous variant start fresh, without its messages. What both
+      // variants have stays as it was filled in.
       onChoose={next => {
-        writeAt(instance, path, formValues(node, { [discriminator.key]: next }))
+        const state: unknown = path
+          ? instance.rhf.getValues(path)
+          : instance.rhf.getValues()
+
+        const shared = sharedValues(node, state, next)
+        // A shared field keeps its value, so it keeps its message too.
+        const invalid = Object.keys(shared)
+          .map(key => joinPath(path, key))
+          .filter(name => instance.rhf.getFieldState(name).invalid)
+
+        writeAt(
+          instance,
+          path,
+          formValues(node, { ...shared, [discriminator.key]: next })
+        )
         instance.rhf.clearErrors(path || undefined)
+
+        if (invalid.length > 0) void instance.rhf.trigger(invalid)
       }}
     />
   )
@@ -608,16 +907,17 @@ function Contents(
 
 /** A nested object or union, inside the layout component for groups. */
 function GroupView(props: ViewProps<ObjectNode | UnionNode>): ReactNode {
-  const { instance, node, path, overrides } = props
+  const { instance, node, path } = props
   const errors = useOwnErrors(instance, path)
   const error = messageAt(errors, `${path}.root`)
   const Layout = instance.layout.object
+  const shown = useTexts(props)
 
   useShown(instance, path)
   useRevalidation(instance, path, error !== undefined)
 
   return (
-    <Layout {...texts(node, overrides)} error={error} node={node}>
+    <Layout {...shown.texts} error={shown.message(error)} node={node}>
       <Contents instance={instance} node={node} path={path} />
     </Layout>
   )
@@ -668,5 +968,5 @@ function NodeView(props: ViewProps): ReactNode {
   }
 }
 
-export type { Instance, Overrides }
-export { Contents, DiscriminatorView, NodeView }
+export type { Instance, Overrides, Row }
+export { Contents, DiscriminatorView, NodeView, RowArrayView, untranslated }
