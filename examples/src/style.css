@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+main {
+  margin: 2rem auto;
+  max-width: 64rem;
+  padding: 0 1rem;
+}
+
+.columns {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+form > fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+fieldset fieldset {
+  margin: 0.75rem 0;
+}
+
+form div {
+  margin: 0.5rem 0;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+}
+
+input[type="checkbox"] + label {
+  display: inline;
+  font-weight: 400;
+}
+
+[role="alert"] {
+  color: #c62828;
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0;
+}
+
+pre {
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+}

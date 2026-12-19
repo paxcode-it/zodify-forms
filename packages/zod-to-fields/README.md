@@ -300,6 +300,13 @@ const renderForm = (schema: ZodType): string =>
   ['<form>', renderGroup(describeSchema(schema), '\n'), '</form>'].join('\n')
 ```
 
+### React, Vue and Svelte
+
+Complete, tested form components for React 19, Vue 3 and Svelte 5 are in
+[`examples/`](https://github.com/paxcode-it/zodify-forms/tree/main/examples).
+They render the same schema, with conditional fields, array rows and
+validation messages.
+
 ## Errors
 
 `describeSchema` throws an `Error` whose message names the field and the fix:

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>zod-to-fields examples</title>
+  </head>
+  <body>
+    <main>
+      <h1>zod-to-fields</h1>
+      <p>
+        One Zod schema, described once with <code>describeSchema</code> and
+        rendered in three frameworks.
+      </p>
+      <div class="columns">
+        <section>
+          <h2>React</h2>
+          <div id="react"></div>
+        </section>
+        <section>
+          <h2>Vue</h2>
+          <div id="vue"></div>
+        </section>
+        <section>
+          <h2>Svelte</h2>
+          <div id="svelte"></div>
+        </section>
+      </div>
+      <h2>Submitted values</h2>
+      <pre id="output">Submit a form to see its values.</pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
