@@ -1,0 +1,102 @@
+# Architecture
+
+## The idea
+
+A Zod schema already says what a form needs: which fields exist, their types,
+which are optional, what the options are, which fields depend on another one.
+`zod-to-fields` reads that out of the schema once, as plain data, so any UI
+can render it. Nothing is generated ahead of time and no second description
+of the form has to be kept in step with the schema.
+
+```
+          describeSchema                 render (your code)
+schema ───────────────────▶ FieldNode tree ─────────────────▶ controls
+   │                                                             │
+   │ formValues                                        user edits│
+   ▼                                                             ▼
+form state ◀──────────────────────────────────────────────── form state
+   │
+   │ parseFormValues / parseFormData (convert text, then validate with the schema)
+   ▼
+{ success, data } or { success: false, errors by field path }
+```
+
+## Packages
+
+- **`zod-to-fields`** is the core and has no framework code and no
+  dependencies. Everything that needs to understand a schema lives here.
+- **`zodify-forms`** (work in progress) is the React layer: components bound
+  once per app, typed field slots, React Hook Form for state. It only renders
+  and wires; it does not inspect schemas itself. Design:
+  [`plans/2026-12-18-zodify-forms-design.md`](./plans/2026-12-18-zodify-forms-design.md).
+- **`examples`** shows the core used directly in React, Vue and Svelte, and
+  doubles as a browser playground and an integration test.
+
+## Field nodes
+
+`describeSchema(schema)` returns a tree of `FieldNode`s (`src/describe/types.ts`).
+A node is a discriminated union on `kind`:
+
+- leaves: `string`, `number`, `boolean`, `date`, `enum`
+- containers: `object` (`fields`), `array` (`element`), `union`
+  (`discriminator` and `variants`)
+
+Every node carries `key`, `path`, `label`, `required`, `nullable`,
+`defaultValue` and `meta`. Paths are dot paths; an array element uses `*`
+(`tags.*.name`), which a renderer replaces with the row index.
+
+How a schema becomes a node:
+
+1. `unwrapChain` (`src/describe/unwrap.ts`) lists the schema and everything it
+   wraps, outermost first: `optional`, `nullable`, `default`, `prefault`,
+   `catch`, `readonly`, `nonoptional`, `pipe`, `lazy`. The last item is the
+   base schema.
+2. `describeBase` reads what the wrappers say: `required`, `nullable`, the
+   default value, and the merged metadata of every wrapper (outer wins).
+3. `describeChain` switches on the base schema's `def.type` and adds what the
+   kind needs. Checks (`.min()`, `.max()`, formats) are read from
+   `def.checks`, because that works for both `zod` and `zod/mini`.
+4. Objects, arrays and unions recurse. The containers passed on the way down
+   are tracked so a schema that contains itself is rejected with its path.
+
+Fields with `.meta({ hidden: true })` are skipped before their type is looked
+at, which is also the escape hatch for unsupported types.
+
+## Form state
+
+`formValues` and `parseFormValues` are two directions of one conversion
+(`src/form`):
+
+| Kind                       | In the form state                    | Parsed back to                                                     |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `string`, `number`, `date` | text of the input (`''` when empty)  | string, number, `Date` or ISO text; empty is `undefined` or `null` |
+| `boolean`                  | `true` / `false`                     | the same                                                           |
+| `enum`                     | option value                         | the same                                                           |
+| `object`                   | object                               | object; an untouched optional object is `undefined`                |
+| `array`                    | array                                | array                                                              |
+| `union`                    | discriminator and its variant fields | only the selected variant's fields                                 |
+
+Inputs hold text so that typing is never fought by a conversion (`'1.'` stays
+`'1.'`). The conversion runs once, on submit, and then the schema validates.
+
+`parseFormData` first reads a `FormData` (or `URLSearchParams`) into the same
+state shape by walking the node tree and looking up each field's path, then
+shares the rest with `parseFormValues`. Walking the tree, instead of parsing
+the names, is why unknown names are ignored and why an absent checkbox can be
+read as `false`.
+
+`describeSchema` results are cached per schema instance in a `WeakMap`
+(`rootOf` in `formValues.ts`), so calling these functions on every submit
+does not describe the schema again.
+
+## Build and checks
+
+- **tsdown** builds one ESM file and one `.d.ts` per package, and runs
+  publint and attw on the result.
+- **bun test** runs package tests; type-level expectations are
+  `@ts-expect-error` lines checked by `tsc`.
+- **Vitest with happy-dom** runs the examples, because Vue and Svelte
+  components need the Vite plugins to compile.
+- **Turborepo** runs everything; each task builds dependencies first.
+- **CI** (`.github/workflows/ci.yml`) runs Biome, typecheck, tests and build
+  on every pull request and on `main`.

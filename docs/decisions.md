@@ -1,0 +1,85 @@
+# Decisions
+
+Why things are the way they are. Newest first. Add an entry when a choice
+would otherwise be questioned later; change an entry only to mark it as
+replaced.
+
+## 2026-12-19: form state and parsing live in the core
+
+`formValues`, `parseFormValues` and `parseFormData` were added to
+`zod-to-fields` after the React, Vue and Svelte examples each needed the same
+190 lines of schema-dependent helpers. What a form starts with and how its
+text becomes values is knowledge about the schema, so it belongs next to
+`describeSchema`.
+
+The parse functions validate as well as convert, and return one result shape
+with errors keyed by field path. A convert-only function would leave every
+caller to map Zod issues to fields again.
+
+## 2026-12-19: inputs hold text in the form state
+
+Number and date fields keep the text of their input and are converted on
+submit. Converting on every keystroke loses input such as `1.` and behaves
+differently in each framework's controlled-input handling.
+
+## 2026-12-19: the 0.1 API was removed, not deprecated
+
+`createOptions`, `generateFields`, the field type guards and the `ztf`
+namespace were removed in the same release that added `describeSchema`.
+Reasons: one documented way to use the package, a build a third of the size,
+and no `@types/react` peer dependency (it broke type checking for projects
+without React when `skipLibCheck` is off). Version 0.2.0 had not been
+published yet, so there was no intermediate release to keep compatible.
+
+## 2026-12-19: built to be used by coding agents
+
+The project wants agents to pick the library and succeed with it. In
+practice: standard Zod instead of a private DSL, a small API, errors that
+name the fix, JSDoc with examples on every export, an `llms.txt` in the
+tarball, and examples that are tested. Details are in the design plan.
+
+## 2026-12-19: examples are files, not adapter packages
+
+React, Vue and Svelte are covered by tested example components in
+`examples/`. A published adapter per framework is a standing maintenance
+cost; an example of 150 lines shows the same thing and is what an agent
+copies. React gets a real package (`zodify-forms`) because typed field slots
+need one.
+
+## 2026-12-19: conditional fields are discriminated unions
+
+Fields that depend on another field are modelled with
+`z.discriminatedUnion()`. There are no predicate functions in metadata.
+Visibility and validation then come from the same place and cannot disagree.
+The cost: a condition such as "show when age is over 18" needs the schema to
+be restructured.
+
+## 2026-12-18: `zodify-forms` design choices
+
+Headless with a component map, React Hook Form for state, field config in
+`.meta()`, typed field slots as the difference from existing schema-to-form
+libraries, npm name `zodify-forms`. See the design plan.
+
+## 2026-12-18: Changesets, npm only, trusted publishing
+
+- **Changesets v3** replaced semantic-release with semantic-release-monorepo,
+  which never produced a release here: the monorepo plugin hid the real error
+  of another plugin and has had no release since early 2024. Changesets
+  publishes only packages that have a changeset, which was the requirement.
+- **npm only.** Publishing to GitHub Packages as well was dropped.
+- **Trusted publishing (OIDC).** No npm token is stored. `bun publish` does
+  not support OIDC, so the publish step uses the npm CLI.
+- **One branch.** `main` only; there is no `dev` prerelease branch.
+
+## 2026-12-18: tooling
+
+Bun workspaces, Turborepo, TypeScript 7, tsdown, Biome, lefthook, `bun test`.
+Chosen as a light, current stack in place of pnpm, tsup, ESLint with
+Prettier, husky with lint-staged and Jest.
+
+## 2026-12-18: Zod 4 through `zod/v4/core`
+
+The library imports from `zod/v4/core` and reads `schema._zod.def`, as Zod's
+guidance for library authors recommends. The peer range is
+`^3.25.0 || ^4.0.0`, because 3.25 ships the v4 API under `zod/v4`. Zod 3
+schemas are rejected with a clear error.
