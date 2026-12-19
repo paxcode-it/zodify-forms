@@ -155,3 +155,11 @@ jobs:
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
           create-github-releases: true
+
+      # Changesets shows only npm's last error (ENEEDAUTH). Why the trusted
+      # publisher was refused is in npm's debug log.
+      - name: Show npm authentication log
+        if: failure()
+        run: |
+          grep -h -i -E "oidc|http fetch" ~/.npm/_logs/*.log \
+            || echo "No OIDC lines in the npm debug log."
