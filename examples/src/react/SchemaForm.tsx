@@ -13,17 +13,18 @@ import {
   useState,
 } from 'react'
 import type { ZodType } from 'zod'
-import { describeSchema, type FieldNode } from 'zod-to-fields'
+import {
+  describeSchema,
+  type FieldNode,
+  formValues,
+  parseFormValues,
+} from 'zod-to-fields'
 import {
   type Form,
   getAt,
-  initialValue,
   inputType,
   joinPath,
-  parseValues,
   setAt,
-  toErrors,
-  variantValue,
 } from '../shared/form-state'
 
 type FieldProps = { node: FieldNode; path: string; form: Form }
@@ -71,7 +72,10 @@ function Field({ node, path, form }: FieldProps): ReactNode {
       const choose: Form = {
         ...form,
         setValue: (_path, next) =>
-          form.setValue(path, variantValue(node, next)),
+          form.setValue(
+            path,
+            formValues(node, { [node.discriminator.key]: next })
+          ),
       }
 
       return (
@@ -121,9 +125,7 @@ function Field({ node, path, form }: FieldProps): ReactNode {
           })}
           <button
             type='button'
-            onClick={() =>
-              form.setValue(path, [...rows, initialValue(element)])
-            }
+            onClick={() => form.setValue(path, [...rows, formValues(element)])}
           >
             Add
           </button>
@@ -137,6 +139,7 @@ function Field({ node, path, form }: FieldProps): ReactNode {
         <div>
           <input
             id={id}
+            name={path}
             type='checkbox'
             checked={value === true}
             onChange={event => form.setValue(path, event.target.checked)}
@@ -147,29 +150,29 @@ function Field({ node, path, form }: FieldProps): ReactNode {
       )
 
     case 'enum': {
-      // Option values can be numbers or booleans, so the <select> works
-      // with the index of the option instead.
-      const selected = node.options.findIndex(option => option.value === value)
+      // Option values can be numbers or booleans, while a <select> only
+      // knows text, so options are matched by the text of their value.
 
       return (
         <div>
           <label htmlFor={id}>{node.label}</label>
           <select
             id={id}
-            value={selected === -1 ? '' : selected}
+            name={path}
+            value={String(value ?? '')}
             aria-invalid={error ? true : undefined}
             onChange={event =>
               form.setValue(
                 path,
-                event.target.value === ''
-                  ? undefined
-                  : node.options[Number(event.target.value)]?.value
+                node.options.find(
+                  option => String(option.value) === event.target.value
+                )?.value
               )
             }
           >
             {node.required ? null : <option value=''>—</option>}
-            {node.options.map((option, index) => (
-              <option key={String(option.value)} value={index}>
+            {node.options.map(option => (
+              <option key={String(option.value)} value={String(option.value)}>
                 {option.label}
               </option>
             ))}
@@ -185,6 +188,7 @@ function Field({ node, path, form }: FieldProps): ReactNode {
           <label htmlFor={id}>{node.label}</label>
           <input
             id={id}
+            name={path}
             type={inputType(node)}
             value={String(value ?? '')}
             placeholder={node.meta.placeholder}
@@ -207,7 +211,7 @@ type SchemaFormProps = {
 
 function SchemaForm({ schema, onSubmit }: SchemaFormProps): ReactNode {
   const root = useMemo(() => describeSchema(schema), [schema])
-  const [state, setState] = useState(() => initialValue(root))
+  const [state, setState] = useState<unknown>(() => formValues(schema))
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const form: Form = {
@@ -220,9 +224,9 @@ function SchemaForm({ schema, onSubmit }: SchemaFormProps): ReactNode {
   const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault()
 
-    const result = schema.safeParse(parseValues(root, state))
+    const result = parseFormValues(schema, state)
 
-    setErrors(result.success ? {} : toErrors(result.error))
+    setErrors(result.success ? {} : result.errors)
 
     if (result.success) onSubmit(result.data)
   }

@@ -31,7 +31,8 @@ field-level validation, other schema libraries.
 
 - **`zod-to-fields`** stays the framework-agnostic core. It gains
   `describeSchema(schema)`, which returns a normalized tree of field nodes and
-  is its whole API. The older `createOptions` / `generateFields` API, its
+  is its main API, next to `formValues`, `parseFormValues` and `parseFormData`
+  for form state and validation (added 2026-12-19). The older `createOptions` / `generateFields` API, its
   type guards and the `@types/react` peer were removed (decided 2026-12-19).
 - **`zodify-forms`** is the React layer. It depends on `zod-to-fields`,
   `react-hook-form` and `@hookform/resolvers`.

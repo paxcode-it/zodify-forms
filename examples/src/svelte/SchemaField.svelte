@@ -1,14 +1,7 @@
 <!-- Renders one field node. Objects, arrays and unions render their children with this same component. -->
 <script lang="ts">
-import type { FieldNode } from 'zod-to-fields'
-import {
-  type Form,
-  getAt,
-  initialValue,
-  inputType,
-  joinPath,
-  variantValue,
-} from '../shared/form-state'
+import { type FieldNode, formValues } from 'zod-to-fields'
+import { type Form, getAt, inputType, joinPath } from '../shared/form-state'
 import SchemaField from './SchemaField.svelte'
 
 type Props = { node: FieldNode; path: string; form: Form }
@@ -53,7 +46,10 @@ const error = $derived(form.errors[path])
       form={{
         ...form,
         setValue: (_path, next) =>
-          form.setValue(path, variantValue(node, next)),
+          form.setValue(
+            path,
+            formValues(node, { [node.discriminator.key]: next })
+          ),
       }}
     />
     {#each variant?.fields ?? [] as field (field.key)}
@@ -93,7 +89,7 @@ const error = $derived(form.errors[path])
     {/each}
     <button
       type="button"
-      onclick={() => form.setValue(path, [...rows, initialValue(element)])}
+      onclick={() => form.setValue(path, [...rows, formValues(element)])}
     >
       Add
     </button>
@@ -103,6 +99,7 @@ const error = $derived(form.errors[path])
   <div>
     <input
       {id}
+      name={path}
       type="checkbox"
       checked={value === true}
       onchange={event => form.setValue(path, event.currentTarget.checked)}
@@ -112,29 +109,29 @@ const error = $derived(form.errors[path])
   </div>
 {:else if node.kind === 'enum'}
   <!--
-    Option values can be numbers or booleans, so the <select> works with the
-    index of the option instead.
+    Option values can be numbers or booleans, while a <select> only knows
+    text, so options are matched by the text of their value.
   -->
-  {@const selected = node.options.findIndex(option => option.value === value)}
   <div>
     <label for={id}>{node.label}</label>
     <select
       {id}
-      value={selected === -1 ? '' : String(selected)}
+      name={path}
+      value={String(value ?? '')}
       aria-invalid={error ? true : undefined}
       onchange={event =>
         form.setValue(
           path,
-          event.currentTarget.value === ''
-            ? undefined
-            : node.options[Number(event.currentTarget.value)]?.value
+          node.options.find(
+            option => String(option.value) === event.currentTarget.value
+          )?.value
         )}
     >
       {#if !node.required}
         <option value="">—</option>
       {/if}
-      {#each node.options as option, index (option.value)}
-        <option value={String(index)}>{option.label}</option>
+      {#each node.options as option (option.value)}
+        <option value={String(option.value)}>{option.label}</option>
       {/each}
     </select>
     {@render alert()}
@@ -144,6 +141,7 @@ const error = $derived(form.errors[path])
     <label for={id}>{node.label}</label>
     <input
       {id}
+      name={path}
       type={inputType(node)}
       value={String(value ?? '')}
       placeholder={node.meta.placeholder}

@@ -23,9 +23,16 @@
 `zod-to-fields` turns a [Zod 4](https://zod.dev) schema into a description of
 the form fields it needs: one node per field, with its label, kind, options,
 constraints, default value and metadata. You render the nodes with any
-framework, or with none.
+framework, or with none. It also builds the state of the form and validates
+what was submitted, in the browser or on the server.
 
-- One function: `describeSchema(schema)`.
+| Function                          | What it does                                              |
+| --------------------------------- | --------------------------------------------------------- |
+| `describeSchema(schema)`          | The fields to render, as a tree of nodes.                 |
+| `formValues(schema, values?)`     | The state to put in the controls.                         |
+| `parseFormValues(schema, state)`  | Validates that state; returns typed data or field errors. |
+| `parseFormData(schema, formData)` | The same for a submitted `FormData`, on the server.       |
+
 - Field config lives in the schema, in Zod's own `.meta()`.
 - Conditional fields come from `z.discriminatedUnion()`.
 - No dependencies, about 3 kB gzipped, fully typed.
@@ -222,6 +229,110 @@ const [address, tags] = describeSchema(schema).fields
 
 `element` describes one item. Replace `*` in a path with the item index to get
 the path of a concrete item.
+
+## Form state and validation
+
+`formValues` builds the state of a form, and `parseFormValues` validates it
+with the same schema.
+
+```ts
+import { z } from 'zod'
+import { formValues, parseFormValues } from 'zod-to-fields'
+
+const schema = z.object({
+  email: z.email(),
+  age: z.number().min(18).optional(),
+  role: z.enum(['admin', 'user']).default('user'),
+})
+
+formValues(schema)
+// { email: '', age: '', role: 'user' }
+
+formValues(schema, { email: 'jane@example.com', age: 30 }) // editing a record
+// { email: 'jane@example.com', age: '30', role: 'user' }
+
+parseFormValues(schema, { email: 'jane@example.com', age: '30', role: 'user' })
+// { success: true, data: { email: 'jane@example.com', age: 30, role: 'user' } }
+
+parseFormValues(schema, { email: 'nope', age: '12', role: 'user' })
+// {
+//   success: false,
+//   errors: {
+//     email: 'Invalid email address',
+//     age: 'Too small: expected number to be >=18',
+//   },
+//   issues: [...], // every Zod issue
+// }
+```
+
+What the state holds for each kind of field:
+
+| `kind`                     | State                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `string`, `number`, `date` | The text of the `<input>`: `''` when empty, `'30'` for 30.                      |
+| `boolean`                  | `true` or `false`.                                                              |
+| `enum`                     | The `value` of the selected option. A required enum starts on its first option. |
+| `object`                   | An object with the state of each field.                                         |
+| `array`                    | An array with the state of each item. Starts empty.                             |
+| `union`                    | An object with the discriminator and the fields of its variant.                 |
+
+Inputs keep text on purpose: a number field can hold `'1.'` while the user is
+still typing. `parseFormValues` converts on submit: an empty input becomes
+`undefined` (`null` for a nullable field), so optional fields can stay blank,
+and an optional object that was left untouched becomes `undefined` as a whole.
+
+`data` is typed as the output of the schema. `errors` maps the dot path of
+each invalid field (`'tags.0.name'`) to its first message; issues of the form
+as a whole (for example from `.refine()` on the root) are under `''`.
+
+`formValues` also accepts a node from `describeSchema`, for the two cases
+where part of the state has to be built:
+
+```ts
+// A new row for an array.
+rows.push(formValues(arrayNode.element))
+
+// A union after the user picked another variant.
+state.account = formValues(unionNode, { type: 'company' })
+```
+
+## Reading a submitted form on the server
+
+`parseFormData` does the same for `FormData` or `URLSearchParams`, for
+example in a server action or a route handler. Give each control the dot path
+of its field as `name`:
+
+```html
+<input name="email" />
+<input name="address.city" />
+<input name="tags.0.name" />          <!-- rows of an array, by index -->
+<input name="newsletter" type="checkbox" />
+<select name="account.type">...</select>
+<input name="sizes" type="checkbox" value="s" />  <!-- or one repeated name -->
+<input name="sizes" type="checkbox" value="m" />
+```
+
+```ts
+import { parseFormData } from 'zod-to-fields'
+
+async function signUp(formData: FormData) {
+  const result = parseFormData(schema, formData)
+
+  if (!result.success) return { errors: result.errors }
+
+  await save(result.data)
+}
+```
+
+- A checkbox that is not in the data is `false`.
+- Options are matched by the text of their value, so `<option value="2">`
+  gives the number `2` for a numeric enum, and `value="true"` the boolean
+  `true` for a boolean discriminator.
+- Names that are not in the schema are ignored.
+- `z.iso.datetime()` fields read the text of a `datetime-local` input in the
+  time zone of the machine that parses it.
+- Schemas with async refinements are not supported by these two functions;
+  Zod throws for them.
 
 ## Rendering
 

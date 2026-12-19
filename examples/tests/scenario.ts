@@ -1,6 +1,8 @@
 import { screen } from '@testing-library/dom'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { parseFormData } from 'zod-to-fields'
+import { signupSchema } from '../src/schema'
 
 type Mount = (onSubmit: (values: unknown) => void) => unknown
 
@@ -88,6 +90,27 @@ const describeSchemaForm = (name: string, mount: Mount): void => {
       expect(onSubmit).toHaveBeenLastCalledWith(
         expect.objectContaining({ account: { type: 'personal' } })
       )
+    })
+
+    it('names its controls so the form can be read as FormData', async () => {
+      const { onSubmit, user } = await setup()
+
+      await user.type(input('E-mail'), 'jane@example.com')
+      await user.type(input('Age'), '30')
+      await user.selectOptions(screen.getByLabelText('Type'), 'Company')
+      await user.type(input('Tax ID'), 'PL123')
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+      await user.type(input('Name'), 'vip')
+      await user.click(screen.getByRole('button', { name: 'Submit' }))
+
+      const form = input('E-mail').form
+
+      if (!form) throw new Error('the input is not inside a form')
+
+      const result = parseFormData(signupSchema, new FormData(form))
+
+      expect(result.success).toBe(true)
+      expect(onSubmit).toHaveBeenCalledWith(result.success && result.data)
     })
 
     it('adds and removes array rows', async () => {
