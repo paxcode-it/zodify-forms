@@ -4,6 +4,43 @@ Why things are the way they are. Newest first. Add an entry when a choice
 would otherwise be questioned later; change an entry only to mark it as
 replaced.
 
+## 2026-12-19: `onSubmit` returns the messages of the server
+
+Showing "already registered" needed a way in for messages that the schema
+cannot produce. A `form.setErrors()` method would only exist with `useForm`
+and would be one more thing to call. Returning `{ errors }` from `onSubmit`
+works for `<Form>` too, and it is the shape that `parseFormData` already
+returns, so a server action can be passed as `onSubmit` unchanged. Other
+return values are ignored, so an action may return whatever else it likes.
+
+## 2026-12-19: translation is a hook, texts stay in the schema
+
+Labels could have been translation keys resolved by each component, which
+needs no library support. That leaves the generated labels, the option
+labels and every message to be handled in every component. `useTranslate`
+is a hook that returns a function, because i18n libraries hand out their
+`t` from a hook; it is called in every view, so a change of language
+reaches the fields although the slots are memoized. The function gets the
+schema path of the field, which lets an app keep translations by path and
+leave its schemas alone.
+
+## 2026-12-19: shared fields of a union are an intersection
+
+Fields that every variant has were written into every variant, and lost
+their values when the choice changed. An intersection of an object and a
+discriminated union says "these fields, plus one of those", so it is
+described as the union with the shared fields in every variant, and a change
+of variant keeps the values of fields that both variants describe the same
+way. Fields that only share a key (a `value` that is an e-mail in one
+variant and a phone number in the other) still start empty.
+
+## 2026-12-19: typed paths cannot know about hidden fields
+
+`FieldName<Schema>` accepts the name of a field that is hidden with
+`.meta({ hidden: true })`, and `<form.Field>` then throws "Unknown field".
+Metadata is a runtime value that TypeScript does not see, so this stays a
+runtime error.
+
 ## 2026-12-19: text inputs are not controlled
 
 The first version rendered every field with `useController`, so each
@@ -17,8 +54,11 @@ A component that needs the value (a slider, a masked input) reads
 subscription that renders the field on every change. The alternative, a
 separate opt-in flag per component, was one more thing to get wrong.
 
-The cost: the HTML rendered on a server has empty text inputs until the page
-hydrates, because React Hook Form fills them in through their refs.
+The cost was that HTML rendered on a server had empty text inputs until the
+page hydrated, because React Hook Form fills them in through their refs.
+`field.defaultValue` closes that: it is part of the spread, so the input
+starts with its text. A component that reads `field.value` gets
+`defaultValue: undefined`, because React accepts only one of the two.
 
 ## 2026-12-19: hidden fields keep their value
 

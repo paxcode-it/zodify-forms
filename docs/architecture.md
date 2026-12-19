@@ -37,12 +37,19 @@ form state ◀──────────────────────
 `describeSchema(schema)` returns a tree of `FieldNode`s (`src/describe/types.ts`).
 A node is a discriminated union on `kind`:
 
-- leaves: `string`, `number`, `boolean`, `date`, `enum`
+- leaves: `string`, `number`, `boolean`, `date`, `file`, `enum`
 - containers: `object` (`fields`), `array` (`element`), `union`
   (`discriminator` and `variants`)
 
+An intersection has no node of its own: two objects are described as one
+`object`, and an object with a discriminated union as that `union` with the
+fields of the object in every variant (`describeIntersection`). The shared
+fields are the same node objects in every variant.
+
 Every node carries `key`, `path`, `label`, `required`, `nullable`,
-`defaultValue` and `meta`. Paths are dot paths; an array element uses `*`
+`defaultValue` and `meta`. `defaultValue` is a getter that reads Zod's
+definition on every access, so a default given as a function is called for
+every form and not once per schema. Paths are dot paths; an array element uses `*`
 (`tags.*.name`), which a renderer replaces with the row index.
 
 How a schema becomes a node:
@@ -73,6 +80,7 @@ those keys through untouched, so an `id` survives an edit form.
 | -------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
 | `string`, `number`, `date` | text of the input (`''` when empty)  | string, number, `Date` or ISO text; empty is `undefined` or `null` |
 | `boolean`                  | `true` / `false`                     | the same                                                           |
+| `file`                     | the `File`, or `undefined`           | the same; a file with no name and no size is no file               |
 | `enum`                     | option value, or its text            | the option value                                                   |
 | `object`                   | object                               | object; an untouched optional object is `undefined`                |
 | `array`                    | array                                | array                                                              |
@@ -89,7 +97,14 @@ Inputs hold text so that typing is never fought by a conversion (`'1.'` stays
 state shape by walking the node tree and looking up each field's path, then
 shares the rest with `parseFormValues`. Walking the tree, instead of parsing
 the names, is why unknown names are ignored and why an absent checkbox can be
-read as `false`.
+read as `false`. Rows are read in the order of their posted indexes, which
+may have gaps; `readState` records the posted indexes of every array, and
+the paths of the messages are translated back to them (`postedPath`), so a
+message for `tags.2.name` is reported under the name that was posted.
+
+Each parse function has an async twin that calls `safeParseAsync`. The
+sync ones turn Zod's "encountered a promise" error into one that names the
+function to call.
 
 `describeSchema` results are cached per schema instance in a `WeakMap`
 (`rootOf` in `formValues.ts`), so calling these functions on every submit
@@ -101,27 +116,38 @@ does not describe the schema again.
 plus React Hook Form wiring.
 
 - **State.** React Hook Form holds the form state from `formValues`, so
-  inputs hold text. The resolver (`resolver.ts`) calls `parseFormValues` and
-  places messages where React Hook Form expects them: by field path, under
+  inputs hold text. The resolver (`resolver.ts`) calls
+  `parseFormValuesAsync` and places messages where React Hook Form expects
+  them (`placeMessages`, which messages returned by `onSubmit` go through
+  as well): by field path, under
   `root` for the form, under `<path>.root` for a group, an array or a row as
   a whole (so the messages of the fields inside are kept). Every view
   registers the path it shows messages for (`useShown`); a message for any
   other path is moved to `root` with the label of its field, so a hidden or
   unplaced field cannot block a form silently. React Hook Form validates a
   group again only for arrays, so `useRevalidation` does it for groups and
-  rows while they show a message.
+  rows while they show a message. It compares the values by content and
+  skips its first look, because validating at once would drop a message
+  that came from the server.
   `onSubmit` receives the resolver's values, which are the output of the
   schema.
 - **Rendering.** `NodeView` (`render.tsx`) picks a view per node kind:
   `TextView` for string, number and date fields (React Hook Form's
-  `register`: the input is not controlled, and `field.value` is a getter
-  that starts a value subscription only when a component reads it),
-  `ChoiceView` for booleans and enums (`useController`), `RowArrayView` (`useFieldArray`, for arrays
+  `register`: the input is not controlled, `field.value` is a getter
+  that starts a value subscription only when a component reads it, and
+  `field.defaultValue` puts the starting text into HTML rendered on a
+  server),
+  `ChoiceView` for booleans, enums and files (`useController`), `RowArrayView` (`useFieldArray`, for arrays
   of objects and unions), `ValueArrayView` (an array of plain values is one
   form value), `MultiselectView` (array of enums) and `UnionContents`
   (`useWatch` on the discriminator, then the fields of that variant).
   Choosing a variant writes `formValues(union, { [key]: value })` over the
-  union's value.
+  union's value, with the values of the fields that both variants describe
+  the same way (`sharedValues`).
+- **Texts.** `useTexts` gives a view its label, description, placeholder,
+  option labels and a function for messages. Texts from the schema pass
+  through the function returned by the `useTranslate` hook of
+  `createZodifyForms`; texts set on a slot do not.
 - **Components.** A view looks its component up by name: the slot's
   `component`, then `meta.component`, then the node kind. The map is the
   built-in HTML set overlaid with what was passed to `createZodifyForms`.
@@ -129,7 +155,10 @@ plus React Hook Form wiring.
   once per form in a state initializer, closing over an `instance` object
   that always reads the current schema and node tree. `Field` resolves its
   dot path with `locate` (`paths.ts`); a path through a union is watched so
-  the field disappears when its variant is not selected. The slots are
+  the field disappears when its variant is not selected. `Array` renders
+  `RowArrayView` with a function for the rows; `row.Field` is one component
+  per form that reads the path of its row from context (`RowPath`), so it
+  keeps its identity when rows move. The slots are
   memoized (`Fields` compares `only` and `except` by content), so a render
   of the component that owns the form does not reach the fields; a field
   renders through its own React Hook Form subscription.

@@ -86,8 +86,16 @@ command, Turborepo builds first) before running the tests of its dependents.
   schema without a type. `zodify-forms` checks tests with a separate
   tsconfig (`__tests__/tsconfig.json`) where the option is off.
 - **Components made in factories.** Biome's `noComponentHookFactories` is
-  right in general. The three suppressions in `zodify-forms/src/create.tsx`
+  right in general. The suppressions in `zodify-forms/src/create.tsx`
   are for functions that run once per app or once per form.
+- **React Hook Form hands out new objects.** `useWatch` returns a new value
+  whenever the form reports anything, not only when the value changed. An
+  effect that depends on it has to compare by content (`useRevalidation`).
+- **Zod reports a list that is too long before its items.** With
+  `.max(2)` and three rows, the only issue is the one of the array; the
+  messages of the rows appear once the list is short enough.
+- **A test that submits a form has to fill every required field**, or the
+  message it waits for comes with a `Required` it did not expect.
 - **Changesets for private packages** are never consumed, and a leftover
   changeset stops the Release workflow from publishing anything. Both
   packages are public now; this applies to any new package until its first
@@ -99,12 +107,12 @@ command, Turborepo builds first) before running the tests of its dependents.
 
 ```
 packages/zod-to-fields/
-  src/index.ts                  the public entry: four functions and the node types
+  src/index.ts                  the public entry: six functions and the node types
   src/describe/describeSchema.ts schema -> FieldNode tree
   src/describe/types.ts         node types and the Zod GlobalMeta augmentation
   src/describe/unwrap.ts        looking through optional/default/pipe/lazy wrappers
   src/form/formValues.ts        values -> form state
-  src/form/parseForm.ts         form state or FormData -> validated result
+  src/form/parseForm.ts         form state or FormData -> validated result (sync and async)
   src/form/text.ts              text of an input <-> value
   examples/html.ts              framework-free renderer shown in the README
   __tests__/                    bun test; docs.test.ts keeps docs in step with exports
@@ -112,7 +120,7 @@ packages/zodify-forms/
   src/index.ts                  Form and useForm bound to plain HTML, createZodifyForms
   src/create.tsx                createZodifyForms, useForm, the slot components
   src/render.tsx                renders a field node with React Hook Form
-  src/resolver.ts               React Hook Form resolver on top of parseFormValues
+  src/resolver.ts               resolver on parseFormValuesAsync; where a message is shown
   src/paths.ts                  finds the node for a dot path, through unions
   src/html.tsx                  the built-in plain HTML components
   src/types.ts                  public types, Register, typed paths
