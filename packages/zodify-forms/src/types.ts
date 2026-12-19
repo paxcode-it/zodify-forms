@@ -8,6 +8,7 @@ import type {
   EnumNode,
   FieldNode,
   FieldOption,
+  FileNode,
   NumberNode,
   ObjectNode,
   StringNode,
@@ -27,6 +28,12 @@ interface FieldControl<Value> {
    * every change. `value` is left out of `{...field}` for that reason.
    */
   value: Value
+  /**
+   * Only for string, number and date fields, and part of `{...field}`: the
+   * text the input starts with, so that HTML rendered on the server has it.
+   * It is `undefined` once the component has read `value`.
+   */
+  defaultValue?: Value | undefined
   /**
    * Accepts the new value or the change event of a native control, so
    * `<input {...field} />` works.
@@ -77,6 +84,11 @@ type BooleanFieldProps = FieldProps<boolean, BooleanNode>
 type EnumFieldProps = FieldProps<OptionValue | undefined, EnumNode>
 /** Props of a `multiselect` component. `field.value` is the selected values. */
 type MultiselectFieldProps = FieldProps<OptionValue[], ArrayNode>
+/**
+ * Props of a `file` component. `field.value` is the chosen `File`;
+ * `field.onChange` takes a `File`, or the change event of a file input.
+ */
+type FileFieldProps = FieldProps<File | undefined, FileNode>
 
 /**
  * The components a form is rendered with, one per kind of field. Text,
@@ -91,6 +103,8 @@ interface FieldComponents {
   enum: ComponentType<EnumFieldProps>
   /** An array of enums: any number of choices from the options. */
   multiselect: ComponentType<MultiselectFieldProps>
+  /** A `z.file()`: one file to upload. */
+  file: ComponentType<FileFieldProps>
 }
 
 /** A field component of any kind, as stored in the component map. */
@@ -180,28 +194,73 @@ declare module 'zod/v4/core' {
   }
 }
 
+/** Values that are objects to JavaScript but one value to a form. */
+type Atom = Date | { arrayBuffer(): unknown; readonly size: number }
+
+/** The keys of an object as text: `1` is `'1'`, as in a dot path. */
+type Key<Values> = Exclude<keyof Values, symbol>
+
 /** Every dot path into `Values`: `'email'`, `'address.city'`, `'tags.0.name'`. */
 type Path<Values> = Values extends readonly (infer Item)[]
   ? `${number}` | `${number}.${Path<Item>}`
-  : Values extends Date
+  : Values extends Atom
     ? never
     : Values extends object
       ? {
-          [Key in keyof Values & string]:
-            | Key
-            | `${Key}.${Path<NonNullable<Values[Key]>>}`
-        }[keyof Values & string]
+          [Name in Key<Values>]:
+            | `${Name}`
+            | `${Name}.${Path<NonNullable<Values[Name]>>}`
+        }[Key<Values>]
       : never
 
 /** The top-level keys of `Values`, across the variants of a union. */
-type TopLevelKey<Values> = Values extends object ? keyof Values & string : never
+type TopLevelKey<Values> = Values extends object ? `${Key<Values>}` : never
+
+/** The value one step into `Values`: a key of an object, or an item. */
+type Step<Values, Name extends string> = Values extends readonly (infer Item)[]
+  ? Name extends `${number}`
+    ? NonNullable<Item>
+    : never
+  : Name extends keyof Values
+    ? NonNullable<Values[Name]>
+    : never
+
+/** The value at a dot path of `Values`. */
+type ValueAt<
+  Values,
+  Name extends string,
+> = Name extends `${infer Head}.${infer Rest}`
+  ? ValueAt<Step<Values, Head>, Rest>
+  : Step<Values, Name>
+
+/** The rows of the array at `Name`; `never` when it has no rows. */
+type RowAt<Values, Name extends string> = [ValueAt<Values, Name>] extends [
+  never,
+]
+  ? never
+  : ValueAt<Values, Name> extends readonly (infer Item)[]
+    ? NonNullable<Item> extends Atom | readonly unknown[]
+      ? never
+      : NonNullable<Item> extends object
+        ? NonNullable<Item>
+        : never
+    : never
 
 /** The name of a field of the schema, as a dot path. */
 type FieldName<Schema extends z4.$ZodType> = Path<NonNullable<z4.input<Schema>>>
 
+/** The names of the fields that are arrays of objects: what `form.Array` takes. */
+type ArrayFieldName<Schema extends z4.$ZodType> = {
+  [Name in FieldName<Schema>]: [
+    RowAt<NonNullable<z4.input<Schema>>, Name>,
+  ] extends [never]
+    ? never
+    : Name
+}[FieldName<Schema>]
+
 type DeepPartial<Values> = Values extends readonly (infer Item)[]
   ? DeepPartial<Item>[]
-  : Values extends Date
+  : Values extends Atom
     ? Values
     : Values extends object
       ? { [Key in keyof Values]?: DeepPartial<Values[Key]> }
@@ -225,6 +284,30 @@ interface FieldSlotProps<Schema extends z4.$ZodType, Names extends string>
   name: FieldName<Schema>
 }
 
+/** One row, as the function given to `form.Array` receives it. */
+interface RowApi<Row, Names extends string> {
+  /** Position of the row, from 0. */
+  index: number
+  /** One field of this row, by its dot path inside the row. */
+  Field: (props: FieldOverrides<Names> & { name: Path<Row> }) => ReactNode
+  remove: () => void
+}
+
+interface ArraySlotProps<
+  Schema extends z4.$ZodType,
+  Names extends string,
+  Name extends string,
+> {
+  /** Dot path of an array of objects. Checked against the schema. */
+  name: Name
+  label?: string
+  description?: string
+  /** Lays out one row. Called for every row of the array. */
+  children: (
+    row: RowApi<RowAt<NonNullable<z4.input<Schema>>, Name>, Names>
+  ) => ReactNode
+}
+
 interface FieldsSlotProps<Schema extends z4.$ZodType> {
   /** Render only these top-level fields, in schema order. */
   only?: TopLevelKey<NonNullable<z4.input<Schema>>>[]
@@ -237,9 +320,34 @@ type FormElementProps = Omit<
   'onSubmit' | 'children'
 >
 
+/**
+ * What `onSubmit` may return to show messages that only the server knows,
+ * such as "already registered". Anything else it returns is ignored.
+ */
+interface SubmitResult {
+  /**
+   * Messages by the dot path of their field (`'email'`, `'tags.0.name'`),
+   * with `''` for the form as a whole: the `errors` of `parseFormData`.
+   */
+  errors?: Record<string, string> | undefined
+  [key: string]: unknown
+}
+
+/**
+ * Called with the output of the schema when the form is valid. Return
+ * `{ errors }` (or a promise of it) to show messages from the server.
+ */
+type SubmitHandler<Schema extends z4.$ZodType> = (
+  values: z4.output<Schema>
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler that returns nothing is the common case
+) => void | SubmitResult | Promise<void | SubmitResult>
+
 interface RootSlotProps<Schema extends z4.$ZodType> extends FormElementProps {
-  /** Called with the output of the schema when the form is valid. */
-  onSubmit: (values: z4.output<Schema>) => void | Promise<void>
+  /**
+   * Called with the output of the schema when the form is valid. Return
+   * `{ errors }` (or a promise of it) to show messages from the server.
+   */
+  onSubmit: SubmitHandler<Schema>
   children?: ReactNode
 }
 
@@ -256,6 +364,13 @@ interface FormApi<Schema extends z4.$ZodType, Names extends string> {
   Field: (props: FieldSlotProps<Schema, Names>) => ReactNode
   /** All top-level fields, or those selected with `only` / `except`. */
   Fields: (props: FieldsSlotProps<Schema>) => ReactNode
+  /**
+   * An array of objects whose rows you lay out: the function you pass as
+   * children gets `row.Field`, `row.index` and `row.remove`.
+   */
+  Array: <Name extends ArrayFieldName<Schema>>(
+    props: ArraySlotProps<Schema, Names, Name>
+  ) => ReactNode
   /** The message for the form as a whole, if there is one. */
   FormError: () => ReactNode
   Submit: (props: SubmitSlotProps) => ReactNode
@@ -277,11 +392,29 @@ interface UseFormOptions<Schema extends z4.$ZodType> {
 interface FormProps<Schema extends z4.$ZodType>
   extends UseFormOptions<Schema>,
     FormElementProps {
-  /** Called with the output of the schema when the form is valid. */
-  onSubmit: (values: z4.output<Schema>) => void | Promise<void>
+  /**
+   * Called with the output of the schema when the form is valid. Return
+   * `{ errors }` (or a promise of it) to show messages from the server.
+   */
+  onSubmit: SubmitHandler<Schema>
   /** Text of the submit button. Default: "Submit". */
   children?: ReactNode
 }
+
+/** What a text handed to `useTranslate` is. */
+interface TextInfo {
+  type: 'label' | 'description' | 'placeholder' | 'option' | 'error'
+  /**
+   * Path of the field in the schema, with `*` for array items
+   * (`'tags.*.name'`). `''` for a message of the form as a whole.
+   */
+  path: string
+  /** For `'option'`: the value of the option. */
+  value?: OptionValue
+}
+
+/** Returns the text to show for a text that comes from the schema. */
+type Translate = (text: string, info: TextInfo) => string
 
 /** What `createZodifyForms` returns. */
 interface ZodifyForms<Names extends string> {
@@ -297,8 +430,10 @@ interface ZodifyForms<Names extends string> {
 
 export type {
   AnyFieldComponent,
+  ArrayFieldName,
   ArrayLayoutProps,
   ArrayRow,
+  ArraySlotProps,
   BooleanFieldProps,
   ComponentName,
   DateFieldProps,
@@ -311,6 +446,7 @@ export type {
   FieldProps,
   FieldSlotProps,
   FieldsSlotProps,
+  FileFieldProps,
   FormApi,
   FormErrorLayoutProps,
   FormProps,
@@ -321,9 +457,14 @@ export type {
   OptionValue,
   Register,
   RootSlotProps,
+  RowApi,
   StringFieldProps,
+  SubmitHandler,
   SubmitLayoutProps,
+  SubmitResult,
   SubmitSlotProps,
+  TextInfo,
+  Translate,
   UseFormOptions,
   ZodifyForms,
 }

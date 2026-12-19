@@ -57,31 +57,33 @@ show their message, and `onSubmit` is called only with valid data.
 
 `Form` props:
 
-| Prop            | Type                        | Meaning                                             |
-| --------------- | --------------------------- | --------------------------------------------------- |
-| `schema`        | Zod schema                  | A `z.object()` or `z.discriminatedUnion()`.         |
-| `onSubmit`      | `(values) => void`          | Called with the output of the schema. May be async. |
-| `defaultValues` | partial input of the schema | Values to start from, for example a record to edit. |
-| `children`      | `ReactNode`                 | Text of the submit button. Default: `Submit`.       |
-| others          | `<form>` attributes         | `className`, `id`, `aria-label`, ...                |
+| Prop            | Type                        | Meaning                                                                                                                   |
+| --------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `schema`        | Zod schema                  | A `z.object()` or `z.discriminatedUnion()`.                                                                               |
+| `onSubmit`      | `(values) => void`          | Called with the output of the schema. May be async, and may return [messages from the server](#messages-from-the-server). |
+| `defaultValues` | partial input of the schema | Values to start from, for example a record to edit.                                                                       |
+| `children`      | `ReactNode`                 | Text of the submit button. Default: `Submit`.                                                                             |
+| others          | `<form>` attributes         | `className`, `id`, `aria-label`, ...                                                                                      |
 
 Define the schema outside the component, so it is the same object on every
 render.
 
 ## What a schema renders
 
-| Schema                                         | Control                                   |
-| ---------------------------------------------- | ----------------------------------------- |
-| `z.string()`, `z.email()`, `z.url()`           | `<input>` of type `text`, `email`, `url`  |
-| `z.number()`, `z.int()`                        | `<input type="number">` with `min`, `max` |
-| `z.boolean()`                                  | checkbox                                  |
-| `z.enum()`, `z.literal()`, unions of literals  | `<select>`                                |
-| `z.date()`, `z.iso.date()`, `z.iso.datetime()` | `<input type="date">` or `datetime-local` |
-| `z.object()`                                   | a group with the fields inside            |
-| `z.array(z.object())`                          | rows with Add and Remove                  |
-| `z.array(z.enum())`                            | a group of checkboxes                     |
-| `z.array(z.string())` and other plain values   | one control per item, with Add and Remove |
-| `z.discriminatedUnion()`                       | a choice, then the fields of that variant |
+| Schema                                             | Control                                   |
+| -------------------------------------------------- | ----------------------------------------- |
+| `z.string()`, `z.email()`, `z.url()`               | `<input>` of type `text`, `email`, `url`  |
+| `z.number()`, `z.int()`                            | `<input type="number">` with `min`, `max` |
+| `z.boolean()`                                      | checkbox                                  |
+| `z.enum()`, `z.literal()`, unions of literals      | `<select>`                                |
+| `z.date()`, `z.iso.date()`, `z.iso.datetime()`     | `<input type="date">` or `datetime-local` |
+| `z.file()`                                         | `<input type="file">` with `accept`       |
+| `z.object()`                                       | a group with the fields inside            |
+| `z.array(z.object())`                              | rows with Add and Remove                  |
+| `z.array(z.enum())`                                | a group of checkboxes                     |
+| `z.array(z.string())` and other plain values       | one control per item, with Add and Remove |
+| `z.discriminatedUnion()`                           | a choice, then the fields of that variant |
+| `a.and(b)` of objects, or of an object and a union | the fields of both sides                  |
 
 `.optional()`, `.nullable()`, `.default()`, `.transform()` and the other
 wrappers are looked through. An empty optional field is submitted as
@@ -103,13 +105,14 @@ const schema = z.object({
 })
 ```
 
-| Key           | Effect                                                                |
-| ------------- | --------------------------------------------------------------------- |
-| `label`       | Label of the control. Default: the key, made readable (`First name`). |
-| `description` | Help text under the control. `.describe('...')` sets the same.        |
-| `placeholder` | Placeholder of the control.                                           |
-| `component`   | Name of a registered component to render the field with.              |
-| `hidden`      | `true` leaves the field out of the form and keeps its value.          |
+| Key            | Effect                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `label`        | Label of the control. Default: the key, made readable (`First name`).                                         |
+| `description`  | Help text under the control. `.describe('...')` sets the same.                                                |
+| `placeholder`  | Placeholder of the control.                                                                                   |
+| `component`    | Name of a registered component to render the field with.                                                      |
+| `optionLabels` | Labels for the options of an enum, by value: `{ admin: 'Administrator' }`. Default: the value, made readable. |
+| `hidden`       | `true` leaves the field out of the form and keeps its value.                                                  |
 
 A hidden field has no control, but its value travels with the form: pass the
 record in `defaultValues`, and `onSubmit` gets `internalId` back unchanged.
@@ -144,6 +147,7 @@ export function Profile() {
 | `form.Root`      | The `<form>`. Takes `onSubmit` and any `<form>` attribute.              |
 | `form.Field`     | One field by `name`. For an object, array or union: the whole group.    |
 | `form.Fields`    | Every top-level field, or those picked with `only` / `except`.          |
+| `form.Array`     | An array of objects whose rows you lay out (see [Arrays](#arrays)).     |
 | `form.FormError` | The message for the form as a whole (see below).                        |
 | `form.Submit`    | The submit button, disabled while `onSubmit` runs.                      |
 | `form.reset()`   | Back to the starting values; `form.reset(values)` starts from new ones. |
@@ -197,6 +201,24 @@ With slots, `<form.Field name="contact.number" />` renders only while its
 variant is selected, and `<form.Field name="contact.by" />` is the choice
 itself.
 
+Fields that every variant has go in an intersection. They keep what was
+typed when the choice changes; the fields of the variant that was left
+start empty.
+
+```ts
+const schema = z
+  .object({ email: z.email() })
+  .and(
+    z.discriminatedUnion('type', [
+      z.object({ type: z.literal('person') }),
+      z.object({ type: z.literal('company'), taxId: z.string() }),
+    ])
+  )
+```
+
+Label the choices with `optionLabels` on the discriminator of any variant:
+`type: z.literal('company').meta({ optionLabels: { company: 'Company (VAT payer)' } })`.
+
 ## Arrays
 
 ```ts
@@ -208,6 +230,33 @@ const schema = z.object({
 
 `guests` renders rows with Add and Remove buttons; `sizes` renders a group of
 checkboxes. Limits such as `.max(4)` are validated on submit.
+
+To lay out the rows of one array yourself, use `form.Array`. The function
+you pass is called for every row, and `row.Field` takes the name of a field
+inside the row:
+
+```tsx
+const form = useForm({ schema })
+
+<form.Root onSubmit={save}>
+  <form.Array name='guests' label='Who is coming?'>
+    {row => (
+      <div className='row'>
+        <row.Field name='name' label={`Guest ${row.index + 1}`} />
+        <button type='button' onClick={row.remove}>
+          Remove
+        </button>
+      </div>
+    )}
+  </form.Array>
+  <form.Submit />
+</form.Root>
+```
+
+The label, the Add button and the messages still come from the `array`
+layout component, which gets what you returned as the `children` of each
+row. `name` has to be an array of objects, and both names are checked
+against the schema. `row` has `Field`, `index` (from 0) and `remove()`.
 
 ## Your own components
 
@@ -293,16 +342,16 @@ const schema = z.object({
 
 A field component receives these props:
 
-| Prop          | Meaning                                                                                                                                        |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `field`       | `{ name, value, onChange, onBlur, ref }`. Spread it on a native control, or connect it yourself. `onChange` accepts a value or a change event. |
-| `id`          | Unique id for the control; use it as `htmlFor` of the label.                                                                                   |
-| `label`       | From the slot, the metadata or the key.                                                                                                        |
-| `description` | Help text, if any.                                                                                                                             |
-| `placeholder` | Placeholder, if any.                                                                                                                           |
-| `required`    | `false` for optional, nullable and defaulted fields.                                                                                           |
-| `error`       | Validation message, when the field is invalid.                                                                                                 |
-| `node`        | The field node from [`zod-to-fields`](../zod-to-fields): `options`, `format`, `min`, `max`, `meta`, ...                                        |
+| Prop          | Meaning                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `field`       | `{ name, value, onChange, onBlur, ref }`, plus `defaultValue` for string, number and date fields. Spread it on a native control, or connect it yourself. `onChange` accepts a value or a change event. |
+| `id`          | Unique id for the control; use it as `htmlFor` of the label.                                                                                                                                           |
+| `label`       | From the slot, the metadata or the key.                                                                                                                                                                |
+| `description` | Help text, if any.                                                                                                                                                                                     |
+| `placeholder` | Placeholder, if any.                                                                                                                                                                                   |
+| `required`    | `false` for optional, nullable and defaulted fields.                                                                                                                                                   |
+| `error`       | Validation message, when the field is invalid.                                                                                                                                                         |
+| `node`        | The field node from [`zod-to-fields`](../zod-to-fields): `options`, `format`, `min`, `max`, `meta`, ...                                                                                                |
 
 There is one prop type per kind of field:
 
@@ -314,6 +363,7 @@ There is one prop type per kind of field:
 | `boolean`           | `BooleanFieldProps`     | `true` or `false`                      |
 | `enum`              | `EnumFieldProps`        | the value of the selected option       |
 | `multiselect`       | `MultiselectFieldProps` | the values of the selected options     |
+| `file`              | `FileFieldProps`        | the chosen `File`, or `undefined`      |
 
 Number and date fields hold text while the user types and are converted when
 the form is submitted, so a number input can show `1.` halfway through
@@ -323,6 +373,12 @@ pass the value itself to `field.onChange`: a number, or a `Date`.
 Spread `field` on the input of a string, number or date component and leave
 `field.value` alone, unless the component has to show the value itself. See
 [Renders](#renders).
+
+A file component passes the change event of its `<input type="file">`, or a
+`File` (from a drop zone, for example), to `field.onChange`. A browser does
+not let a script fill a file input, so the input is not given a value;
+`node.accept`, `node.minSize` and `node.maxSize` carry the limits of the
+schema.
 
 `inputAttributes(node)` returns the attributes of an `<input>` for a string,
 number or date field: `type`, `min`, `max`, `step`, `minLength`, `maxLength`.
@@ -391,6 +447,13 @@ counter) gets the current value and renders on every change, like any
 controlled component. Checkboxes, selects and other choices are controlled,
 and render when their value changes.
 
+The spread does contain `defaultValue`, the text the input starts with.
+That is what puts the values into HTML rendered on a server (Next.js,
+React Router), before any script runs. A component that reads `field.value`
+gets no `defaultValue`, because React accepts only one of the two: read
+`value` before you spread, as in
+`const { value } = field` followed by `<input {...field} value={value} />`.
+
 The slots of `useForm` are memoized, so when the component that owns the
 form renders again, fields whose props did not change are left alone. Pass
 `only` and `except` inline if you like: they are compared by what they list.
@@ -413,6 +476,81 @@ A required field that was left empty shows `Required`. Change that text for
 all forms with `createZodifyForms({ requiredMessage: 'This field is required' })`.
 Zod's [locales](https://zod.dev/error-customization) apply to every other
 message.
+
+### Messages from the server
+
+Some things only the server knows, such as whether an e-mail is already
+registered. Return `{ errors }` from `onSubmit` to show such messages: by the
+dot path of their field, with `''` for the form as a whole. That is the
+shape of `errors` from `parseFormData` and `parseFormValues` in
+`zod-to-fields`, so a server action can return it as it is:
+
+```tsx
+'use server'
+
+export async function signUp(values: SignUp) {
+  if (await isRegistered(values.email)) {
+    return { errors: { email: 'Already registered' } }
+  }
+
+  await save(values)
+}
+```
+
+```tsx
+;<Form schema={schema} onSubmit={signUp} />
+```
+
+The first field with a message takes focus. A message goes away when its
+field is edited; a message for a field that is not on screen is shown by
+`form.FormError`. Anything else `onSubmit` returns is ignored.
+
+### Checks that need the server
+
+A schema may have async checks. They run when the form is submitted, and
+again on every change of a field that shows a message:
+
+```ts
+z.object({
+  email: z.email().refine(async email => !(await isRegistered(email)), {
+    error: 'Already registered',
+  }),
+})
+```
+
+### Translation
+
+Zod's [locales](https://zod.dev/error-customization) translate its own
+messages. For the texts that come from your schemas, pass a hook that
+returns a function: it is called for every label, description, placeholder,
+option label and validation message, with the path of the field in the
+schema (`'address.city'`, `'guests.*.name'`).
+
+```tsx
+import { useTranslations } from 'next-intl'
+
+export const { Form, useForm } = createZodifyForms({
+  useTranslate: () => {
+    const t = useTranslations('forms')
+
+    // Keys such as "label.address.city", "option.role.admin", "error.email".
+    return (text, { type, path, value }) => {
+      const key = [type, path, value]
+        .filter(part => part !== undefined)
+        .join('.')
+
+      return t.has(key) ? t(key) : text
+    }
+  },
+})
+```
+
+`type` is `'label'`, `'description'`, `'placeholder'`, `'option'` (with the
+`value` of the option) or `'error'`; `text` is what would be shown without
+translation, so return it for anything you have no translation for. The hook
+runs in every field, which lets it read context, and the form follows a
+change of language. Texts set on a slot, as in
+`<form.Field name="email" label={t('workEmail')} />`, are used as written.
 
 ## Reading the same form on a server
 
@@ -445,11 +583,13 @@ export async function signUp(formData: FormData) {
 - Helpers: `inputAttributes`, `htmlComponents`, `htmlLayout`.
 - Types: `FieldProps`, `StringFieldProps`, `NumberFieldProps`,
   `DateFieldProps`, `BooleanFieldProps`, `EnumFieldProps`,
-  `MultiselectFieldProps`, `FieldComponents`, `LayoutComponents`,
-  `ObjectLayoutProps`, `ArrayLayoutProps`, `ArrayRow`, `SubmitLayoutProps`,
-  `FormErrorLayoutProps`, `FormProps`, `FormApi`, `UseFormOptions`,
-  `ZodifyFormsOptions`, `ZodifyForms`, `FieldName`, `DefaultValues`,
-  `Register`, `ComponentName`, `OptionValue`.
+  `MultiselectFieldProps`, `FileFieldProps`, `FieldComponents`,
+  `LayoutComponents`, `ObjectLayoutProps`, `ArrayLayoutProps`, `ArrayRow`,
+  `SubmitLayoutProps`, `FormErrorLayoutProps`, `FormProps`, `FormApi`,
+  `RowApi`, `UseFormOptions`, `ZodifyFormsOptions`, `ZodifyForms`,
+  `FieldName`, `ArrayFieldName`, `DefaultValues`, `SubmitHandler`,
+  `SubmitResult`, `Translate`, `TextInfo`, `Register`, `ComponentName`,
+  `OptionValue`.
 
 ## Contributing
 

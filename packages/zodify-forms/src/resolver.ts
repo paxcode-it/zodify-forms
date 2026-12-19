@@ -1,35 +1,81 @@
 import { type FieldValues, type Resolver, set } from 'react-hook-form'
 import type * as z4 from 'zod/v4/core'
-import { type FieldNode, parseFormValues } from 'zod-to-fields'
+import { type FieldNode, parseFormValuesAsync } from 'zod-to-fields'
 
 import { locate } from '@/paths'
 
-type Source = {
-  schema: z4.$ZodType
+/** What decides where a message is shown. */
+type Placement = {
   root: FieldNode
-  requiredMessage?: string | undefined
   /** Paths that are on screen right now, with how many views show each. */
   shown: Map<string, number>
+}
+
+type Source = Placement & {
+  schema: z4.$ZodType
+  requiredMessage?: string | undefined
 }
 
 const CONTAINERS = new Set(['object', 'union', 'array'])
 
 /**
- * A React Hook Form resolver that converts the form state and validates it
- * with the schema. Messages are placed where React Hook Form expects them:
- * by field path, under `root` for the form as a whole, and under
- * `<path>.root` for a group or an array as a whole, which leaves room for
- * the messages of the fields inside it.
+ * Where React Hook Form has to keep each message: by field path, under
+ * `root` for the form as a whole, and under `<path>.root` for a group or an
+ * array as a whole, which leaves room for the messages of the fields inside
+ * it.
  *
  * A message for a field that is not on screen (a hidden field, or one the
  * form does not render) goes to the form as a whole with the name of the
  * field, so a form never refuses to submit without saying why.
+ *
+ * @param errors Messages by dot path, with `''` for the form as a whole.
+ */
+const placeMessages = (
+  { root, shown }: Placement,
+  errors: Record<string, unknown>
+): Array<[target: string, message: string]> => {
+  const placed: Array<[string, string]> = []
+  let formMessage: string | undefined
+  let orphan: string | undefined
+
+  for (const [path, message] of Object.entries(errors)) {
+    if (typeof message !== 'string') continue
+
+    if (path === '') {
+      formMessage = message
+      continue
+    }
+
+    const node = locate(root, path).found?.node
+
+    if (!shown.has(path)) {
+      orphan ??= `${node?.label ?? path}: ${message}`
+      continue
+    }
+
+    placed.push([
+      node && CONTAINERS.has(node.kind) ? `${path}.root` : path,
+      message,
+    ])
+  }
+
+  formMessage ??= orphan
+
+  if (formMessage !== undefined) placed.push(['root', formMessage])
+
+  return placed
+}
+
+/**
+ * A React Hook Form resolver that converts the form state and validates it
+ * with the schema, async checks included. See `placeMessages` for where the
+ * messages go.
  */
 const createResolver =
   (source: Source): Resolver<FieldValues> =>
-  state => {
+  async state => {
     const { requiredMessage } = source
-    const result = parseFormValues(
+    const result = await parseFormValuesAsync(
       source.schema,
       state,
       requiredMessage === undefined ? {} : { requiredMessage }
@@ -40,31 +86,13 @@ const createResolver =
     }
 
     const errors: FieldValues = {}
-    let formMessage = result.errors['']
-    let orphan: string | undefined
 
-    for (const [path, message] of Object.entries(result.errors)) {
-      if (path === '') continue
-
-      const node = locate(source.root, path).found?.node
-
-      if (!source.shown.has(path)) {
-        orphan ??= `${node?.label ?? path}: ${message}`
-        continue
-      }
-
-      const target = node && CONTAINERS.has(node.kind) ? `${path}.root` : path
-
+    for (const [target, message] of placeMessages(source, result.errors)) {
       set(errors, target, { type: 'schema', message })
-    }
-
-    formMessage ??= orphan
-
-    if (formMessage !== undefined) {
-      set(errors, 'root', { type: 'schema', message: formMessage })
     }
 
     return { values: {}, errors }
   }
 
-export { createResolver }
+export type { Placement }
+export { createResolver, placeMessages }
