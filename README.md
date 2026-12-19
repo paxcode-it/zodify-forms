@@ -6,6 +6,9 @@
 
 Type-safe form tooling built on [Zod](https://zod.dev) schemas.
 
+**[Site and playground](https://paxcode-it.github.io/zodify-forms/)** · [Docs](https://paxcode-it.github.io/zodify-forms/#/docs/zodify-forms) ·
+[llms.txt](https://paxcode-it.github.io/zodify-forms/llms.txt)
+
 ## Packages
 
 | Package                                     | Status                                                                                                | Description                                                                       |
@@ -17,9 +20,20 @@ Type-safe form tooling built on [Zod](https://zod.dev) schemas.
     <img src="docs/media/zodify-forms-demo.gif" alt="A Zod schema, the shadcn/ui form generated from it, and counters showing that typing renders only the field that is typed in" />
 </p>
 
-## Demo
+## Site and demo
 
-[`demo/`](./demo) is the form in the animation: `zodify-forms` with [shadcn/ui](https://ui.shadcn.com) components and a counter of renders on every field. Run `bun run --cwd demo dev`. The video is in [`docs/media`](./docs/media).
+[`demo/`](./demo) is the [site](https://paxcode-it.github.io/zodify-forms/): the docs, a
+[playground](https://paxcode-it.github.io/zodify-forms/#/playground) that renders the schema you type, and the
+form in the animation, which is `zodify-forms` with
+[shadcn/ui](https://ui.shadcn.com) components and a counter of renders on
+every field. Run `bun run --cwd demo dev`. The video is in
+[`docs/media`](./docs/media).
+
+With shadcn/ui, one command adds the bindings to your app:
+
+```sh
+npx shadcn@latest add https://paxcode-it.github.io/zodify-forms/r/zodify-forms.json
+```
 
 ## Examples
 

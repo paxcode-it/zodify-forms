@@ -3,7 +3,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**", "public/r/**"],
+      "env": ["SITE_BASE"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

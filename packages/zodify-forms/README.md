@@ -447,11 +447,27 @@ declare module 'zodify-forms' {
 
 ### shadcn/ui
 
-[`demo/src/forms.tsx`](https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx)
-binds shadcn/ui components (Field, Input, Select, Checkbox, Switch,
-RadioGroup, Button) to `zodify-forms`. Copy the file into an app that uses
-shadcn/ui; the [demo](https://github.com/paxcode-it/zodify-forms/tree/main/demo)
-is the form in the animation above.
+One command adds the bindings and the shadcn/ui components they use (Field,
+Input, Textarea, Select, RadioGroup, Checkbox, Switch, Button):
+
+```sh
+npx shadcn@latest add https://paxcode-it.github.io/zodify-forms/r/zodify-forms.json
+```
+
+It writes `components/forms.tsx`, which is yours to change:
+
+```tsx
+import { forms } from '@/components/forms'
+
+;<forms.Form schema={schema} onSubmit={save} />
+```
+
+`forms.useForm` gives the slots. A schema picks the extra components by
+name: `.meta({ component: 'textarea' })`, `'radio'` or `'switch'`. The
+file is
+[`demo/src/forms.tsx`](https://github.com/paxcode-it/zodify-forms/blob/main/demo/src/forms.tsx);
+the [site](https://paxcode-it.github.io/zodify-forms/) has a form made with it, and a
+[playground](https://paxcode-it.github.io/zodify-forms/#/playground).
 
 ## Renders
 

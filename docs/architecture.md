@@ -30,7 +30,11 @@ form state ◀──────────────────────
   does not inspect schemas itself. Design:
   [`plans/2026-12-18-zodify-forms-design.md`](./plans/2026-12-18-zodify-forms-design.md).
 - **`examples`** shows the core used directly in React, Vue and Svelte, and
-  doubles as a browser playground and an integration test.
+  doubles as an integration test.
+- **`demo`** is the site: an overview with the render counters, a playground
+  that evaluates a schema typed by the visitor, and the READMEs of the
+  packages as docs. Its build also emits the `llms.txt` files and the
+  shadcn/ui registry item.
 
 ## Field nodes
 

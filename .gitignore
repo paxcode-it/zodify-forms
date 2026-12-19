@@ -5,3 +5,6 @@ dist
 node_modules
 .turbo
 *.tsbuildinfo
+
+# built from demo/registry.json by `shadcn build`
+demo/public/r
